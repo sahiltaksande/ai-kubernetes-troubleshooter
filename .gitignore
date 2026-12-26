@@ -1,0 +1,62 @@
+# Local credentials and configuration
+.local/
+.env
+.env.*
+!.env.example
+*kubeconfig*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Temporary files and Docker archives
+.tmp/
+*.tar
+*.tar.gz
+*.zip
+*.log
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Node.js and frontend
+node_modules/
+dist/
+.next/
+coverage/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local AI evaluation and tracing data
+.langfuse/
+evaluation/results/
+traces/

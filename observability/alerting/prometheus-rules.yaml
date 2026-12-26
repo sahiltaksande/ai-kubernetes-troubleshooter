@@ -1,0 +1,144 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ai-sre-incident-rules
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: ai-sre.kubernetes.incidents
+      interval: 30s
+      rules:
+
+        # 1. CrashLoopBackOff
+        - alert: SREPodCrashLoopBackOff
+          expr: |
+            max by (namespace, pod, container) (
+              kube_pod_container_status_waiting_reason{
+                namespace="devsecops",
+                reason="CrashLoopBackOff"
+              }
+            ) == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Container crash loop detected"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is in CrashLoopBackOff."
+
+        # 2. Image pull failure
+        - alert: SREPodImagePullFailure
+          expr: |
+            max by (namespace, pod, container) (
+              kube_pod_container_status_waiting_reason{
+                namespace="devsecops",
+                reason=~"ImagePullBackOff|ErrImagePull"
+              }
+            ) == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Container image pull failure"
+            description: "Pod {{ $labels.pod }} cannot pull its container image."
+
+        # 3. Frequent container restarts
+        - alert: SREContainerFrequentRestarts
+          expr: |
+            max by (namespace, pod, container) (
+              increase(
+                kube_pod_container_status_restarts_total{
+                  namespace="devsecops"
+                }[5m]
+              )
+            ) >= 3
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Frequent container restarts"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} has restarted repeatedly."
+
+        # 4. Deployment unavailable
+        - alert: SREDeploymentUnavailable
+          expr: |
+            (
+              max by (namespace, deployment) (
+                kube_deployment_spec_replicas{
+                  namespace="devsecops"
+                }
+              )
+              -
+              max by (namespace, deployment) (
+                kube_deployment_status_replicas_available{
+                  namespace="devsecops"
+                }
+              )
+            ) > 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Deployment has unavailable replicas"
+            description: "Deployment {{ $labels.deployment }} has fewer available replicas than desired."
+
+        # 5. High container CPU usage
+        - alert: SREContainerHighCPU
+          expr: |
+            (
+              sum by (namespace, pod, container) (
+                rate(
+                  container_cpu_usage_seconds_total{
+                    namespace="devsecops",
+                    container!="",
+                    container!="POD"
+                  }[5m]
+                )
+              )
+              /
+              (
+                max by (namespace, pod, container) (
+                  kube_pod_container_resource_limits{
+                    namespace="devsecops",
+                    resource="cpu",
+                    unit="core"
+                  }
+                ) > 0
+              )
+            ) > 0.8
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High container CPU usage"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is consuming more than 80% of its CPU limit."
+
+        # 6. High container memory usage
+        - alert: SREContainerHighMemory
+          expr: |
+            (
+              sum by (namespace, pod, container) (
+                container_memory_working_set_bytes{
+                  namespace="devsecops",
+                  container!="",
+                  container!="POD"
+                }
+              )
+              /
+              (
+                max by (namespace, pod, container) (
+                  kube_pod_container_resource_limits{
+                    namespace="devsecops",
+                    resource="memory",
+                    unit="byte"
+                  }
+                ) > 0
+              )
+            ) > 0.8
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High container memory usage"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is consuming more than 80% of its memory limit."

@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sre-redaction-test
+  namespace: devsecops
+  labels:
+    app: sre-redaction-test
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: redaction-test
+      image: postgres:16
+      imagePullPolicy: IfNotPresent
+      command:
+        - /bin/sh
+        - -c
+        - |
+          echo 'ERROR: Database authentication failed'
+          echo 'password=SyntheticPassword123'
+          echo 'api_key=SyntheticApiKey456'
+          echo 'Authorization: Bearer SyntheticToken789'
+          echo 'postgresql://postgres:SyntheticDBPassword@postgres:5432/app'
+          echo 'User email: synthetic@example.com'
+          echo 'ERROR: Connection timeout after 30 seconds'
+          sleep 600
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
