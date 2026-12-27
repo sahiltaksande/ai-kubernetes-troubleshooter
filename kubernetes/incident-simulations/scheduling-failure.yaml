@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sre-test-pending
+  namespace: devsecops
+  labels:
+    app: sre-test-pending
+    purpose: incident-simulation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sre-test-pending
+  template:
+    metadata:
+      labels:
+        app: sre-test-pending
+        purpose: incident-simulation
+    spec:
+      containers:
+        - name: application
+          image: nginx:alpine
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: "5000m"
+              memory: "32Mi"
+            limits:
+              cpu: "5000m"
+              memory: "64Mi"

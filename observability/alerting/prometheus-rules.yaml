@@ -170,3 +170,18 @@ spec:
           annotations:
             summary: "Container OOMKilled detected"
             description: "Container {{ $labels.container }} in pod {{ $labels.pod }} has restarted recently and its last termination reason is OOMKilled."
+
+        # 8. Pod scheduling failure
+        - alert: SREPodUnschedulable
+          expr: |
+            max by (namespace, pod, uid) (
+              kube_pod_status_unschedulable{
+                namespace="devsecops"
+              }
+            ) == 1
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod cannot be scheduled"
+            description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has been unschedulable for at least 2 minutes."
