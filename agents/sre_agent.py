@@ -179,6 +179,12 @@ class SREAgent:
             "code": code if isinstance(code, int) else None
         }
 
+        if isinstance(error, ReportValidationError):
+            details["validation_codes"] = list(error.codes)
+
+        if isinstance(error, ValidationError):
+            details["schema_error_count"] = error.error_count()
+
         if isinstance(error, BudgetExceeded):
             details["reason"] = str(error)
 
@@ -541,10 +547,32 @@ class SREAgent:
 
                 stop_reason = self.finish_reason(response)
 
+                safe_finish_reason = (
+                    stop_reason
+                    if stop_reason in {
+                        "STOP",
+                        "MAX_TOKENS",
+                        "SAFETY",
+                        "RECITATION",
+                        "OTHER",
+                        "BLOCKLIST",
+                        "PROHIBITED_CONTENT",
+                        "SPII",
+                        "MALFORMED_FUNCTION_CALL"
+                    }
+                    else "UNKNOWN"
+                )
+
+                trace.append({
+                    "type": "report_generation_finish",
+                    "finish_reason": safe_finish_reason
+                })
+
                 if stop_reason != "STOP":
 
                     raise ReportValidationError(
-                        "Structured generation did not finish normally."
+                        "Structured generation did not finish normally.",
+                        codes=("REPORT_GENERATION_INCOMPLETE",)
                     )
 
                 validated_report = (

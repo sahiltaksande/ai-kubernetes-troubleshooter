@@ -4,7 +4,10 @@ from google.genai import types
 
 from agents.schemas import IncidentReport
 from agents.schema_adapter import build_gemini_report_schema
-from agents.report_validator import validate_report
+from agents.report_validator import (
+    validate_report,
+    ReportValidationError
+)
 from agents.configuration.gemini_settings import gemini_settings
 
 
@@ -28,6 +31,22 @@ RULES:
 - Remediation recommendations require human approval.
 - Disclose missing evidence and investigation limitations.
 - If evidence is insufficient, communicate uncertainty.
+- A recovered incident must use investigation_type="recovery".
+- For confirmed or suspected root causes, provide a nonempty
+  root cause description and supporting evidence.
+- For unknown or not_applicable root causes, root_cause
+  must be JSON null.
+- Never assign high confidence to an unknown root cause
+  or unknown incident status.
+- High confidence requires collected supporting evidence.
+- Active, healthy, recovered and partially recovered
+  statuses require supporting evidence.
+- If no evidence is available, disclose this in limitations.
+- Distinguish alerts for removed pods from alerts affecting
+  currently existing workloads.
+- Do not treat suppressed alerts as resolved alerts.
+- Do not describe recovery itself as the original root cause.
+- Keep observations and recommendations concise.
 - Return only the requested structured report.
 """.strip()
 
@@ -72,7 +91,10 @@ class ReportGenerator:
     ) -> IncidentReport:
 
         if not response_text or not response_text.strip():
-            raise ValueError("Structured report is empty.")
+            raise ReportValidationError(
+                "Structured report is empty.",
+                codes=("REPORT_EMPTY",)
+            )
 
         report = IncidentReport.model_validate_json(
             response_text
