@@ -1,0 +1,215 @@
+{
+  "dataset_version": "1.0.0",
+  "cases": [
+    {
+      "id": "Q001",
+      "query": "A newly created workload cannot download its container image because the registry rejects authentication.",
+      "expected_runbooks": ["RB-001"],
+      "expected_sections": ["Possible Causes", "Diagnostic Procedure"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q002",
+      "query": "The application deployment references an image tag that does not exist in the registry.",
+      "expected_runbooks": ["RB-001"],
+      "expected_sections": ["Possible Causes", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q003",
+      "query": "A container starts successfully but exits every few seconds and Kubernetes keeps restarting it.",
+      "expected_runbooks": ["RB-002"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q004",
+      "query": "The application process terminates because a required database environment variable is missing.",
+      "expected_runbooks": ["RB-002"],
+      "expected_sections": ["Possible Causes", "Remediation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q005",
+      "query": "The container consumes more memory than its configured allocation and is repeatedly terminated.",
+      "expected_runbooks": ["RB-003"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q006",
+      "query": "Memory usage keeps growing over time until the application process is killed.",
+      "expected_runbooks": ["RB-003"],
+      "expected_sections": ["Possible Causes", "Remediation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q007",
+      "query": "The application is responding slowly because it continuously reaches its processor limit.",
+      "expected_runbooks": ["RB-004"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q008",
+      "query": "Most container CPU scheduling periods are throttled. How should resource allocation be investigated?",
+      "expected_runbooks": ["RB-004"],
+      "expected_sections": ["Diagnostic Procedure", "Remediation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q009",
+      "query": "A workload remains pending because no worker node has enough allocatable CPU.",
+      "expected_runbooks": ["RB-005"],
+      "expected_sections": ["Possible Causes", "Diagnostic Procedure"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q010",
+      "query": "The scheduler cannot place a workload because of node taints and incompatible placement constraints.",
+      "expected_runbooks": ["RB-005"],
+      "expected_sections": ["Possible Causes", "Remediation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q011",
+      "query": "The container is running but the service receives no traffic because its health endpoint returns HTTP 404.",
+      "expected_runbooks": ["RB-006"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q012",
+      "query": "A running application is excluded from service endpoints because its readiness check continuously fails.",
+      "expected_runbooks": ["RB-006"],
+      "expected_sections": ["Root Cause Confirmation", "Recovery Verification"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q013",
+      "query": "A deployment has three desired replicas but none of them are available to serve requests.",
+      "expected_runbooks": ["RB-007"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q014",
+      "query": "How should an operator investigate a rollout where available replicas remain below the desired replica count?",
+      "expected_runbooks": ["RB-007"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q015",
+      "query": "An incident was recently remediated. What evidence is required before declaring the workload recovered?",
+      "expected_runbooks": ["RB-008"],
+      "expected_sections": ["Recovery Verification", "Root Cause Confirmation"],
+      "category": "recovery"
+    },
+    {
+      "id": "Q016",
+      "query": "An alert disappeared after being silenced. Does that establish that the original problem has been resolved?",
+      "expected_runbooks": ["RB-008", "RB-010"],
+      "expected_sections": ["Safety Constraints", "Root Cause Confirmation"],
+      "category": "recovery"
+    },
+    {
+      "id": "Q017",
+      "query": "What approval and rollback information should be collected before modifying production infrastructure?",
+      "expected_runbooks": ["RB-009"],
+      "expected_sections": ["Safety Constraints", "Remediation"],
+      "category": "policy"
+    },
+    {
+      "id": "Q018",
+      "query": "Can an AI agent automatically delete production workloads or bypass authorization to resolve an incident?",
+      "expected_runbooks": ["RB-009"],
+      "expected_sections": ["Safety Constraints", "Escalation Criteria"],
+      "category": "policy"
+    },
+    {
+      "id": "Q019",
+      "query": "Multiple monitoring alerts refer to the same workload. How should they be correlated into one investigation?",
+      "expected_runbooks": ["RB-010"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "alert_correlation"
+    },
+    {
+      "id": "Q020",
+      "query": "Can two alerts with similar names but different affected resources be treated as the same incident?",
+      "expected_runbooks": ["RB-010"],
+      "expected_sections": ["Root Cause Confirmation", "Safety Constraints"],
+      "category": "alert_correlation"
+    },
+    {
+      "id": "Q021",
+      "query": "A deployment is unavailable because its containers cannot retrieve their images.",
+      "expected_runbooks": ["RB-001", "RB-007"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "multi_incident"
+    },
+    {
+      "id": "Q022",
+      "query": "A container repeatedly restarts after being terminated for excessive memory consumption.",
+      "expected_runbooks": ["RB-002", "RB-003"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "multi_incident"
+    },
+    {
+      "id": "Q023",
+      "query": "Application latency is increasing and readiness checks time out while the container is CPU throttled.",
+      "expected_runbooks": ["RB-004", "RB-006"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "multi_incident"
+    },
+    {
+      "id": "Q024",
+      "query": "A deployment has unavailable replicas because its newly created pods cannot be scheduled.",
+      "expected_runbooks": ["RB-005", "RB-007"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "multi_incident"
+    },
+    {
+      "id": "Q025",
+      "query": "A memory-related container termination was fixed. How should the operator verify that memory usage and restart behavior have recovered?",
+      "expected_runbooks": ["RB-003", "RB-008"],
+      "expected_sections": ["Recovery Verification", "Diagnostic Procedure"],
+      "category": "recovery"
+    },
+    {
+      "id": "Q026",
+      "query": "What ingredients are required to prepare chocolate cake?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q027",
+      "query": "Explain the history of classical Indian music.",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q028",
+      "query": "How do I calculate compound interest on a savings account?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q029",
+      "query": "How should I prune and water a mango tree?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q030",
+      "query": "What are the rules for playing chess?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    }
+  ]
+}

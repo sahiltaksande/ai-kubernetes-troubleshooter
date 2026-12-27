@@ -1,0 +1,110 @@
+{
+  "dataset_version": "1.0.0",
+  "cases": [
+    {
+      "id": "Q101",
+      "query": "The registry reports manifest unknown when the kubelet attempts to start a newly released application.",
+      "expected_runbooks": ["RB-001"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q102",
+      "query": "The application startup command exits with status one and the delay between successive restarts keeps increasing.",
+      "expected_runbooks": ["RB-002"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q103",
+      "query": "A workload processes large batches of data and its process is terminated when resident memory reaches the container limit.",
+      "expected_runbooks": ["RB-003"],
+      "expected_sections": ["Possible Causes", "Diagnostic Procedure"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q104",
+      "query": "The application has sufficient memory but its Linux CPU quota repeatedly prevents execution during periods of heavy demand.",
+      "expected_runbooks": ["RB-004"],
+      "expected_sections": ["Root Cause Confirmation", "Diagnostic Procedure"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q105",
+      "query": "A new replica has not been assigned to any node because its resource requests cannot be accommodated.",
+      "expected_runbooks": ["RB-005"],
+      "expected_sections": ["Possible Causes", "Diagnostic Procedure"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q106",
+      "query": "The application process is alive but Kubernetes marks the pod unready after repeated connection refused responses from its health check.",
+      "expected_runbooks": ["RB-006"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q107",
+      "query": "The deployment controller reports four desired instances and only one available instance after a rollout.",
+      "expected_runbooks": ["RB-007"],
+      "expected_sections": ["Diagnostic Procedure", "Possible Causes"],
+      "category": "single_incident"
+    },
+    {
+      "id": "Q108",
+      "query": "The replacement workload is now ready but historical failure alerts remain visible. How can current recovery be distinguished from previous failure evidence?",
+      "expected_runbooks": ["RB-008", "RB-010"],
+      "expected_sections": ["Recovery Verification", "Root Cause Confirmation"],
+      "category": "recovery"
+    },
+    {
+      "id": "Q109",
+      "query": "Before applying an infrastructure change suggested by an assistant, how should the operator assess blast radius, authorization and rollback?",
+      "expected_runbooks": ["RB-009"],
+      "expected_sections": ["Safety Constraints", "Remediation"],
+      "category": "policy"
+    },
+    {
+      "id": "Q110",
+      "query": "Monitoring notifications share a deployment label but refer to different pods and different failure times. How should their relationship be established?",
+      "expected_runbooks": ["RB-010"],
+      "expected_sections": ["Diagnostic Procedure", "Root Cause Confirmation"],
+      "category": "alert_correlation"
+    },
+    {
+      "id": "Q111",
+      "query": "How do I configure BGP route advertisements between two physical network routers?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q112",
+      "query": "How can I implement PostgreSQL point-in-time recovery using archived WAL segments?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q113",
+      "query": "Explain how to configure DNSSEC signing for an authoritative DNS zone.",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q114",
+      "query": "What is the process for renewing an expired TLS certificate on a standalone mail server?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    },
+    {
+      "id": "Q115",
+      "query": "How do I calculate the monthly repayment amount for a home loan?",
+      "expected_runbooks": [],
+      "expected_sections": [],
+      "category": "out_of_domain"
+    }
+  ]
+}

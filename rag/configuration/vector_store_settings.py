@@ -27,7 +27,7 @@ class VectorStoreSettings:
 
     upsert_batch_size: int = 10
 
-    default_top_k: int = 5
+    default_top_k: int = 7
 
     max_top_k: int = 20
 
@@ -98,7 +98,7 @@ def load_vector_store_settings():
         )),
         default_top_k=int(os.getenv(
             "RAG_DEFAULT_TOP_K",
-            "5",
+            "7",
         )),
         max_top_k=int(os.getenv(
             "RAG_MAX_TOP_K",
