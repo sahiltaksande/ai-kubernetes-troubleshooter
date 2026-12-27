@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sre-test-cpu
+  namespace: devsecops
+  labels:
+    app: sre-test-cpu
+    purpose: incident-simulation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sre-test-cpu
+  template:
+    metadata:
+      labels:
+        app: sre-test-cpu
+        purpose: incident-simulation
+    spec:
+      containers:
+        - name: application
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -u
+            - -c
+          args:
+            - |
+              print("INFO: Application started", flush=True)
+              print("INFO: Starting CPU-intensive computation", flush=True)
+
+              counter = 0
+
+              while True:
+                  counter = (counter + 1) % 1000000
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"

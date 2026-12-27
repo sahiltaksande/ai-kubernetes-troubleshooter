@@ -59,6 +59,7 @@ async def main():
 
                 ("list_statefulsets", {}),
                 ("get_pod_cpu_usage", {}),
+                ("get_container_cpu_throttling", {}),
                 ("get_pod_memory_usage", {}),
                 ("get_container_restarts", {}),
                 ("get_active_alerts", {}),

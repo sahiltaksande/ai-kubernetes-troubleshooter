@@ -43,6 +43,14 @@ DIAGNOSTIC ACCURACY
 - Do not assume every restart represents an active incident.
 - Do not confuse symptoms with root causes.
 - Do not assume a Running pod is necessarily healthy.
+- For suspected CPU saturation, correlate CPU usage,
+  configured resource limits and CPU throttling metrics.
+- CPU throttling can occur even when a pod is Running and Ready.
+- Throttled scheduling period percentage does not represent
+  percentage of execution time lost or application latency.
+- Missing CPU throttling metrics do not prove zero throttling.
+- For recovery investigations, prioritize the metrics and alerts
+  directly associated with the original incident.
 - Do not treat successfully completed Jobs as failed workloads.
 - Do not claim a root cause is confirmed without sufficient evidence.
 - Clearly communicate uncertainty and missing evidence.

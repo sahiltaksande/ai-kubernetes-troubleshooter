@@ -1,6 +1,7 @@
 from security.error_handler import safe_tool
 import os
 import httpx
+import math
 from security.redaction import redact_data
 
 
@@ -69,6 +70,47 @@ def register_prometheus_tools(mcp):
             }
             for item in results
         ])
+
+
+    @mcp.tool()
+    @safe_tool
+    def get_container_cpu_throttling() -> list[dict]:
+        """Get percentage of CPU scheduling periods throttled per container
+        over five minutes. Missing metrics do not indicate zero throttling.
+        This metric does not measure application latency or lost CPU time.
+        """
+
+        query = (
+            '100 * sum by (pod, container) ('
+            'rate(container_cpu_cfs_throttled_periods_total'
+            '{namespace="devsecops",container!="",'
+            'container!="POD"}[5m])) / '
+            '(sum by (pod, container) ('
+            'rate(container_cpu_cfs_periods_total'
+            '{namespace="devsecops",container!="",'
+            'container!="POD"}[5m])) > 0)'
+        )
+
+        results = query_prometheus(query)
+        diagnostics = []
+
+        for item in results:
+            value = float(item["value"][1])
+
+            if not math.isfinite(value):
+                continue
+
+            if not 0 <= value <= 100:
+                continue
+
+            diagnostics.append({
+                "pod": item["metric"]["pod"],
+                "container": item["metric"]["container"],
+                "cpu_throttled_periods_percent": round(value, 2),
+                "window_minutes": 5
+            })
+
+        return redact_data(diagnostics)
 
 
     @mcp.tool()
