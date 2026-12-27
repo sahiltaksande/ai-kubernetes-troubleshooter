@@ -1,5 +1,16 @@
 import os
+
+from pathlib import Path
 from dataclasses import dataclass, field
+from dotenv import load_dotenv
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+load_dotenv(
+    PROJECT_ROOT / ".env",
+    override=False
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +50,7 @@ class AgentSettings:
         )
 
         if any(value <= 0 for value in limits):
+
             raise ValueError(
                 "Investigation limits must be positive."
             )

@@ -14,6 +14,7 @@ from agents.evidence import EvidenceRegistry, EvidenceLimitExceeded
 from agents.report_generator import ReportGenerator, REPORT_SYSTEM_PROMPT
 from agents.report_validator import ReportValidationError
 from agents.schema_adapter import build_gemini_report_schema
+from agents.provider_errors import classify_provider_error
 
 
 class SREAgent:
@@ -337,14 +338,42 @@ class SREAgent:
                         for call in calls:
 
                             name = call.name
-                            arguments = dict(call.args or {})
+                            raw_arguments = call.args
 
-                            signature = json.dumps(
-                                [name, arguments],
-                                sort_keys=True
+                            arguments = (
+                                {}
+                                if raw_arguments is None
+                                else raw_arguments
                             )
 
-                            if name not in mcp.tools:
+                            valid_arguments = isinstance(
+                                arguments, dict
+                            )
+
+                            signature = None
+
+                            if valid_arguments:
+
+                                try:
+
+                                    signature = json.dumps(
+                                        [name, arguments],
+                                        sort_keys=True,
+                                        allow_nan=False
+                                    )
+
+                                except (TypeError, ValueError):
+
+                                    valid_arguments = False
+
+                            if not valid_arguments:
+
+                                result = {
+                                    "success": False,
+                                    "error": "Malformed tool arguments."
+                                }
+
+                            elif name not in mcp.tools:
 
                                 result = {
                                     "success": False,
@@ -600,8 +629,26 @@ class SREAgent:
 
             else:
 
-                status = "failed"
-                stop_reason = "Investigation execution failed."
+                classifications = [
+                    classify_provider_error(leaf)
+                    for leaf in leaves
+                ]
+
+                if (
+                    classifications
+                    and all(item is not None for item in classifications)
+                    and all(
+                        item == classifications[0]
+                        for item in classifications
+                    )
+                ):
+
+                    status, stop_reason = classifications[0]
+
+                else:
+
+                    status = "failed"
+                    stop_reason = "Investigation execution failed."
 
             trace.append({
                 "type": "error",
