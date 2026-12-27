@@ -3,18 +3,24 @@ import json
 import time
 
 from google.genai import types
+from pydantic import ValidationError
 
 from agents.budget import InvestigationBudget, BudgetExceeded
 from agents.mcp_client import MCPClient
 from agents.prompts import SRE_SYSTEM_PROMPT
 from agents.providers.gemini import GeminiProvider
 from agents.configuration.gemini_settings import gemini_settings
+from agents.evidence import EvidenceRegistry, EvidenceLimitExceeded
+from agents.report_generator import ReportGenerator, REPORT_SYSTEM_PROMPT
+from agents.report_validator import ReportValidationError
+from agents.schema_adapter import build_gemini_report_schema
 
 
 class SREAgent:
 
     def __init__(self):
         self.provider = GeminiProvider()
+        self.report_generator = ReportGenerator(self.provider)
 
     @staticmethod
     def build_tools(mcp: MCPClient):
@@ -29,9 +35,7 @@ class SREAgent:
         ]
 
         return [
-            types.Tool(
-                function_declarations=declarations
-            )
+            types.Tool(function_declarations=declarations)
         ]
 
     @staticmethod
@@ -50,9 +54,7 @@ class SREAgent:
             tool_config=(
                 None if final_only else types.ToolConfig(
                     function_calling_config=(
-                        types.FunctionCallingConfig(
-                            mode="AUTO"
-                        )
+                        types.FunctionCallingConfig(mode="AUTO")
                     )
                 )
             )
@@ -76,30 +78,140 @@ class SREAgent:
             ensure_ascii=False
         )
 
-        # Approximate token estimate with safety margin.
         return (
             len(payload.encode("utf-8")) // 4
             + gemini_settings.max_tokens
             + 512
         )
 
+    def estimate_report_tokens(
+        self,
+        incident,
+        evidence,
+        notes
+    ):
+
+        payload = json.dumps(
+            {
+                "prompt": self.report_generator.build_prompt(
+                    incident,
+                    evidence,
+                    notes
+                ),
+                "system": REPORT_SYSTEM_PROMPT,
+                "schema": build_gemini_report_schema()
+            },
+            ensure_ascii=False
+        )
+
+        return (
+            len(payload.encode("utf-8")) // 4
+            + gemini_settings.max_tokens
+            + 512
+        )
+
+    @staticmethod
+    def record_response(
+        response,
+        budget,
+        trace,
+        started,
+        stage
+    ):
+
+        usage = response.usage_metadata
+
+        trace.append({
+            "type": "llm",
+            "stage": stage,
+            "request": budget.llm_requests,
+            "latency_ms": round(
+                (time.perf_counter() - started) * 1000,
+                2
+            ),
+            "total_tokens": (
+                usage.total_token_count if usage else None
+            )
+        })
+
+        if not usage or usage.total_token_count is None:
+            raise RuntimeError(
+                "Token usage metadata unavailable."
+            )
+
+        budget.record_usage(
+            input_tokens=usage.prompt_token_count or 0,
+            output_tokens=usage.candidates_token_count or 0,
+            thinking_tokens=usage.thoughts_token_count or 0,
+            total_tokens=usage.total_token_count
+        )
+
+    @staticmethod
+    def finish_reason(response):
+
+        finish = (
+            response.candidates[0].finish_reason
+            if response.candidates else None
+        )
+
+        return getattr(finish, "value", str(finish))
+
+    @staticmethod
+    def exception_leaves(error):
+
+        if isinstance(error, BaseExceptionGroup):
+            return [
+                leaf
+                for child in error.exceptions
+                for leaf in SREAgent.exception_leaves(child)
+            ]
+
+        return [error]
+
+    @staticmethod
+    def inspect_exception(error):
+
+        code = getattr(error, "code", None)
+
+        details = {
+            "type": type(error).__name__,
+            "code": code if isinstance(code, int) else None
+        }
+
+        if isinstance(error, BudgetExceeded):
+            details["reason"] = str(error)
+
+        if isinstance(error, BaseExceptionGroup):
+            details["nested"] = [
+                SREAgent.inspect_exception(child)
+                for child in error.exceptions
+            ]
+
+        return details
+
     async def investigate(self, incident: str) -> dict:
 
         if not incident.strip():
-            raise ValueError("Incident description cannot be empty.")
+            raise ValueError(
+                "Incident description cannot be empty."
+            )
 
         if len(incident) > 4000:
-            raise ValueError("Incident description is too large.")
+            raise ValueError(
+                "Incident description is too large."
+            )
 
         budget = InvestigationBudget()
+        registry = EvidenceRegistry()
 
         trace = []
-        evidence = []
         seen_calls = set()
+        limitations = []
 
         report = None
         status = "incomplete"
         stop_reason = None
+        investigation_end = "Investigation not completed."
 
         history = [
             types.Content(
@@ -122,12 +234,7 @@ class SREAgent:
 
                     while True:
 
-                        final_only = (
-                            budget.llm_requests
-                            >= budget.limits.max_llm_requests - 1
-                            or budget.tool_calls
-                            >= budget.limits.max_tool_calls
-                        )
+                        evidence = registry.records()
 
                         remaining = (
                             budget.limits.max_total_tokens
@@ -138,39 +245,49 @@ class SREAgent:
                             self.estimate_tokens(history, tools)
                         )
 
-                        final_estimate = (
-                            self.estimate_tokens(history, [])
+                        report_estimate = (
+                            self.estimate_report_tokens(
+                                incident,
+                                evidence,
+                                "\n".join(limitations)
+                            )
                         )
 
-                        if evidence and (
-                            investigation_estimate
-                            + final_estimate > remaining
-                        ):
-                            final_only = True
-
-                        estimated = (
-                            final_estimate
-                            if final_only
-                            else investigation_estimate
+                        final_only = (
+                            budget.llm_requests
+                            >= budget.limits.max_llm_requests - 1
+                            or budget.tool_calls
+                            >= budget.limits.max_tool_calls
+                            or investigation_estimate
+                            + report_estimate > remaining
                         )
 
                         if final_only:
-                            trace.append({
-                                "type": "finalization",
-                                "reason": "Investigation limit or budget reserve"
-                            })
+
+                            investigation_end = (
+                                "Investigation stopped to preserve "
+                                "the final report budget."
+                            )
+
+                            limitations.append(investigation_end)
+
+                            break
 
                         trace.append({
                             "type": "budget_check",
-                            "estimated_tokens": estimated,
-                            "remaining_tokens": max(
-                                0,
-                                budget.limits.max_total_tokens
-                                - budget.total_tokens
-                            )
+                            "stage": "investigation",
+                            "estimated_tokens": (
+                                investigation_estimate
+                            ),
+                            "estimated_report_tokens": (
+                                report_estimate
+                            ),
+                            "remaining_tokens": remaining
                         })
 
-                        budget.reserve_llm_request(estimated)
+                        budget.reserve_llm_request(
+                            investigation_estimate
+                        )
 
                         started = time.perf_counter()
 
@@ -179,83 +296,43 @@ class SREAgent:
                             .generate_content(
                                 model=gemini_settings.model_id,
                                 contents=history,
-                                config=self.build_config(
-                                    tools,
-                                    final_only
-                                )
+                                config=self.build_config(tools)
                             )
                         )
 
-                        usage = response.usage_metadata
-
-                        trace.append({
-                            "type": "llm",
-                            "request": budget.llm_requests,
-                            "latency_ms": round(
-                                (time.perf_counter() - started)
-                                * 1000, 2
-                            ),
-                            "total_tokens": (
-                                usage.total_token_count
-                                if usage else None
-                            )
-                        })
-
-                        if not usage or usage.total_token_count is None:
-                            raise RuntimeError(
-                                "Token usage metadata unavailable."
-                            )
-
-                        budget.record_usage(
-                            input_tokens=(
-                                usage.prompt_token_count or 0
-                            ),
-                            output_tokens=(
-                                usage.candidates_token_count or 0
-                            ),
-                            thinking_tokens=(
-                                usage.thoughts_token_count or 0
-                            ),
-                            total_tokens=usage.total_token_count
+                        self.record_response(
+                            response,
+                            budget,
+                            trace,
+                            started,
+                            "investigation"
                         )
 
                         calls = response.function_calls or []
 
                         if not calls:
 
-                            report = response.text
+                            finish = self.finish_reason(response)
 
-                            if not report or not report.strip():
-                                raise RuntimeError(
-                                    "Agent returned an empty report."
+                            investigation_end = (
+                                "Model ended diagnostic investigation."
+                            )
+
+                            if finish != "STOP":
+
+                                limitations.append(
+                                    "Investigation response ended "
+                                    "with a non-STOP finish reason."
                                 )
 
-                            finish = (
-                                response.candidates[0].finish_reason
-                                if response.candidates else None
-                            )
-
-                            stop_reason = getattr(
-                                finish, "value", str(finish)
-                            )
-
-                            if stop_reason == "STOP" and evidence:
-                                status = "completed"
-                            else:
-                                status = "incomplete"
-
                             break
-
-                        if final_only:
-                            raise RuntimeError(
-                                "Unexpected tool call during finalization."
-                            )
 
                         history.append(
                             response.candidates[0].content
                         )
 
                         response_parts = []
+                        evidence_limit_reached = False
 
                         for call in calls:
 
@@ -279,6 +356,13 @@ class SREAgent:
                                 result = {
                                     "success": False,
                                     "error": "Duplicate tool call."
+                                }
+
+                            elif evidence_limit_reached:
+
+                                result = {
+                                    "success": False,
+                                    "error": "Evidence limit reached."
                                 }
 
                             elif (
@@ -310,21 +394,47 @@ class SREAgent:
 
                                 if result["success"]:
 
-                                    evidence.append({
-                                        "id": f"E{len(evidence) + 1}",
-                                        "tool": name
-                                    })
+                                    try:
 
-                                    result["evidence_id"] = (
-                                        evidence[-1]["id"]
-                                    )
+                                        evidence_id = registry.add(
+                                            name,
+                                            arguments,
+                                            result
+                                        )
 
-                            response_parts.append(
-                                types.Part.from_function_response(
-                                    name=name,
-                                    response=result
+                                        result["evidence_id"] = (
+                                            evidence_id
+                                        )
+
+                                    except EvidenceLimitExceeded:
+
+                                        evidence_limit_reached = True
+
+                                        result = {
+                                            "success": False,
+                                            "error": (
+                                                "Evidence storage "
+                                                "limit reached."
+                                            )
+                                        }
+
+                            if not result["success"]:
+
+                                limitations.append(
+                                    f"Diagnostic call {name} "
+                                    "did not provide usable evidence."
                                 )
+
+                            part = types.Part.from_function_response(
+                                name=name,
+                                response=result
                             )
+
+                            if getattr(call, "id", None):
+
+                                part.function_response.id = call.id
+
+                            response_parts.append(part)
 
                         history.append(
                             types.Content(
@@ -333,83 +443,169 @@ class SREAgent:
                             )
                         )
 
-        except BudgetExceeded as error:
+                        if evidence_limit_reached:
 
-            status = "budget_exhausted"
-            stop_reason = str(error)
+                            investigation_end = (
+                                "Evidence storage limit reached."
+                            )
 
-        except TimeoutError:
+                            limitations.append(investigation_end)
 
-            status = "timeout"
-            stop_reason = "Investigation duration exceeded."
+                            break
+
+                # Dedicated structured report generation.
+
+                evidence = registry.records()
+
+                if not evidence:
+
+                    limitations.append(
+                        "No successful diagnostic evidence collected."
+                    )
+
+                notes = "\n".join(
+                    dict.fromkeys(
+                        [investigation_end] + limitations
+                    )
+                )
+
+                estimated = self.estimate_report_tokens(
+                    incident,
+                    evidence,
+                    notes
+                )
+
+                trace.append({
+                    "type": "finalization",
+                    "reason": investigation_end,
+                    "evidence_count": len(evidence)
+                })
+
+                trace.append({
+                    "type": "budget_check",
+                    "stage": "report_generation",
+                    "estimated_tokens": estimated,
+                    "remaining_tokens": max(
+                        0,
+                        budget.limits.max_total_tokens
+                        - budget.total_tokens
+                    )
+                })
+
+                budget.reserve_llm_request(estimated)
+
+                started = time.perf_counter()
+
+                response = await self.report_generator.generate(
+                    incident=incident,
+                    evidence=evidence,
+                    investigation_notes=notes
+                )
+
+                self.record_response(
+                    response,
+                    budget,
+                    trace,
+                    started,
+                    "report_generation"
+                )
+
+                stop_reason = self.finish_reason(response)
+
+                if stop_reason != "STOP":
+
+                    raise ReportValidationError(
+                        "Structured generation did not finish normally."
+                    )
+
+                validated_report = (
+                    self.report_generator.parse_response(
+                        response.text,
+                        evidence
+                    )
+                )
+
+                # Preserve system-observed limitations independently
+                # of whether the model included them.
+
+                validated_report.limitations = list(
+                    dict.fromkeys(
+                        validated_report.limitations + limitations
+                    )
+                )
+
+                report = validated_report.model_dump(
+                    mode="json"
+                )
+
+                trace.append({
+                    "type": "report_validation",
+                    "success": True
+                })
+
+                if (
+                    evidence
+                    and report["incident_status"] != "unknown"
+                    and report["supporting_evidence"]
+                    and not limitations
+                ):
+                    status = "completed"
+                else:
+                    status = "incomplete"
 
         except Exception as error:
 
-            status = "failed"
-
-            def inspect_exception(exc):
-
-                details = {
-                    "type": type(exc).__name__,
-                    "code": (
-                        getattr(exc, "code", None)
-                        if isinstance(
-                            getattr(exc, "code", None), int
-                        )
-                        else None
-                    )
-                }
-
-                if isinstance(exc, BudgetExceeded):
-                    details["reason"] = str(exc)
-
-                if isinstance(exc, BaseExceptionGroup):
-                    details["nested"] = [
-                        inspect_exception(child)
-                        for child in exc.exceptions
-                    ]
-
-                return details
+            leaves = self.exception_leaves(error)
 
             trace.append({
                 "type": "exception_details",
-                "details": inspect_exception(error)
+                "details": self.inspect_exception(error)
             })
-
-            def exception_leaves(exc):
-                if isinstance(exc, BaseExceptionGroup):
-                    return [
-                        leaf
-                        for child in exc.exceptions
-                        for leaf in exception_leaves(child)
-                    ]
-                return [exc]
-
-            leaves = exception_leaves(error)
 
             if leaves and all(
                 isinstance(leaf, BudgetExceeded)
                 for leaf in leaves
             ):
+
                 status = "budget_exhausted"
+                stop_reason = str(leaves[0])
 
-            error_type = type(error).__name__
-            error_code = getattr(error, "code", None)
+            elif leaves and all(
+                isinstance(leaf, TimeoutError)
+                for leaf in leaves
+            ):
 
-            stop_reason = (
-                str(leaves[0])
-                if status == "budget_exhausted"
-                else "Investigation execution failed."
-            )
+                status = "timeout"
+                stop_reason = (
+                    "Investigation duration exceeded."
+                )
+
+            elif leaves and all(
+                isinstance(
+                    leaf,
+                    (ValidationError, ReportValidationError)
+                )
+                for leaf in leaves
+            ):
+
+                status = "validation_failed"
+                stop_reason = (
+                    "Structured incident report failed validation."
+                )
+
+                trace.append({
+                    "type": "report_validation",
+                    "success": False
+                })
+
+            else:
+
+                status = "failed"
+                stop_reason = "Investigation execution failed."
 
             trace.append({
                 "type": "error",
-                "error_type": error_type,
-                "error_code": (
-                    error_code
-                    if isinstance(error_code, int)
-                    else None
-                ),
+                "error_type": type(error).__name__,
                 "llm_requests": budget.llm_requests,
                 "tool_calls": budget.tool_calls
             })
@@ -419,8 +615,10 @@ class SREAgent:
             "model": gemini_settings.model_id,
             "status": status,
             "stop_reason": stop_reason,
+            "investigation_end": investigation_end,
             "report": report,
-            "evidence": evidence,
+            "evidence": registry.records(),
+            "evidence_summary": registry.summary(),
             "metrics": budget.summary(),
             "trace": trace
         }
