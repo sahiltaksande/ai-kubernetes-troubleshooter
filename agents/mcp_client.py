@@ -9,6 +9,11 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from agents.tool_validator import (
+    ToolArgumentValidator,
+    ToolArgumentError
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,8 +73,10 @@ def build_server_environment() -> dict[str, str]:
 class MCPClient:
 
     def __init__(self, session: ClientSession):
+
         self.session = session
         self.tools = {}
+        self.validators = {}
 
     @classmethod
     @asynccontextmanager
@@ -116,7 +123,7 @@ class MCPClient:
                 "Unexpected paginated MCP tool registry."
             )
 
-        self.tools = {
+        tools = {
             tool.name: {
                 "name": tool.name,
                 "description": tool.description or "",
@@ -125,6 +132,16 @@ class MCPClient:
             for tool in result.tools
             if tool.name in ALLOWED_TOOLS
         }
+
+        validators = {
+            name: ToolArgumentValidator(
+                tool["input_schema"]
+            )
+            for name, tool in tools.items()
+        }
+
+        self.tools = tools
+        self.validators = validators
 
         return list(self.tools.values())
 
@@ -153,7 +170,9 @@ class MCPClient:
                 items.append(item.text)
 
         if not items:
-            raise ValueError("No supported MCP result content.")
+            raise ValueError(
+                "No supported MCP result content."
+            )
 
         if len(items) == 1:
             return items[0]
@@ -167,7 +186,9 @@ class MCPClient:
     ) -> dict:
 
         if name not in ALLOWED_TOOLS or name not in self.tools:
-            raise ValueError("MCP tool is not authorized.")
+            raise ValueError(
+                "MCP tool is not authorized."
+            )
 
         started = time.perf_counter()
 
@@ -176,13 +197,26 @@ class MCPClient:
 
         try:
 
+            validator = self.validators.get(name)
+
+            if validator is None:
+                raise ToolArgumentError(
+                    "Tool validator is unavailable."
+                )
+
+            validated_arguments = validator.validate(
+                arguments
+            )
+
+            # Execution is permitted only after validation.
             result = await self.session.call_tool(
                 name,
-                arguments=arguments or {},
+                arguments=validated_arguments,
                 read_timeout_seconds=30.0
             )
 
             if result.is_error:
+
                 error = "Diagnostic tool returned an error."
 
             else:
@@ -195,10 +229,19 @@ class MCPClient:
                 )
 
                 if size > MAX_RESULT_BYTES:
+
                     data = None
-                    error = "Diagnostic result exceeded size limit."
+                    error = (
+                        "Diagnostic result exceeded size limit."
+                    )
+
+        except ToolArgumentError:
+
+            data = None
+            error = "Tool arguments failed validation."
 
         except Exception:
+
             data = None
             error = "MCP tool execution failed."
 
