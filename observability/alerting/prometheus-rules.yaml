@@ -142,3 +142,31 @@ spec:
           annotations:
             summary: "High container memory usage"
             description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is consuming more than 80% of its memory limit."
+
+        # 7. Container OOMKilled
+        - alert: SREContainerOOMKilled
+          expr: |
+            (
+              max by (namespace, pod, container, uid) (
+                kube_pod_container_status_last_terminated_reason{
+                  namespace="devsecops",
+                  reason="OOMKilled"
+                }
+              ) == 1
+            )
+            and on (namespace, pod, container, uid)
+            (
+              max by (namespace, pod, container, uid) (
+                increase(
+                  kube_pod_container_status_restarts_total{
+                    namespace="devsecops"
+                  }[5m]
+                )
+              ) > 0
+            )
+          for: 30s
+          labels:
+            severity: critical
+          annotations:
+            summary: "Container OOMKilled detected"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} has restarted recently and its last termination reason is OOMKilled."

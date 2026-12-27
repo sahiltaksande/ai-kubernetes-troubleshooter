@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sre-test-crashloop
+  namespace: devsecops
+  labels:
+    app: sre-test-crashloop
+    purpose: incident-simulation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sre-test-crashloop
+  template:
+    metadata:
+      labels:
+        app: sre-test-crashloop
+        purpose: incident-simulation
+    spec:
+      containers:
+        - name: application
+          image: nginx:alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              echo "INFO: Starting application"
+
+              if [ -z "$DATABASE_HOST" ]; then
+                echo "ERROR: Required environment variable DATABASE_HOST is missing" >&2
+                echo "FATAL: Application startup failed" >&2
+                exit 1
+              fi
+
+              echo "INFO: Configuration validation successful"
+              exec nginx -g 'daemon off;'
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

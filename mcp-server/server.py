@@ -55,12 +55,44 @@ def get_container_status(status):
         reason = "Unknown"
         message = None
 
+    last_terminated = (
+        status.last_state.terminated
+        if status.last_state
+        else None
+    )
+
+    current_terminated = (
+        state.terminated if state else None
+    )
+
     return {
         "name": status.name,
         "ready": status.ready,
         "restart_count": status.restart_count,
         "reason": reason,
-        "message": redact_text(message)
+        "message": redact_text(message),
+        "exit_code": (
+            current_terminated.exit_code
+            if current_terminated else None
+        ),
+        "last_termination": (
+            {
+                "reason": last_terminated.reason,
+                "exit_code": last_terminated.exit_code,
+                "message": redact_text(
+                    last_terminated.message
+                ),
+                "started_at": (
+                    last_terminated.started_at.isoformat()
+                    if last_terminated.started_at else None
+                ),
+                "finished_at": (
+                    last_terminated.finished_at.isoformat()
+                    if last_terminated.finished_at else None
+                )
+            }
+            if last_terminated else None
+        )
     }
 
 
@@ -123,6 +155,18 @@ def get_pod_details(pod_name: str) -> dict:
         "containers": [
             get_container_status(status)
             for status in pod.status.container_statuses or []
+        ],
+        "resources": [
+            {
+                "container": container.name,
+                "requests": dict(
+                    container.resources.requests or {}
+                ) if container.resources else {},
+                "limits": dict(
+                    container.resources.limits or {}
+                ) if container.resources else {}
+            }
+            for container in pod.spec.containers
         ],
         "conditions": [
             {
