@@ -2,12 +2,22 @@ from copy import deepcopy
 
 from agents.schemas import IncidentReport
 
-
 def build_gemini_report_schema() -> dict:
 
     schema = deepcopy(
         IncidentReport.model_json_schema()
     )
+
+    required = schema.setdefault(
+        "required",
+        []
+    )
+
+    if "runbook_references" not in required:
+
+        required.append(
+            "runbook_references"
+        )
 
     def normalize(value):
 

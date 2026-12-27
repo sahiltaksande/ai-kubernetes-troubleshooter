@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from agents.sre_agent import SREAgent
+from agents.rag_service import AgentRAGService
+from agents.configuration.rag_settings import AgentRAGSettings
 
 
 class TestAgentReliability(unittest.IsolatedAsyncioTestCase):
@@ -65,7 +67,11 @@ class TestAgentReliability(unittest.IsolatedAsyncioTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        self.agent = SREAgent()
+        self.agent = SREAgent(
+            rag_service=AgentRAGService(
+                settings=AgentRAGSettings(enabled=False)
+            )
+        )
 
     async def test_empty_incident_rejected(self):
 

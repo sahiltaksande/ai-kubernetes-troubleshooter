@@ -15,13 +15,25 @@ from agents.report_generator import ReportGenerator, REPORT_SYSTEM_PROMPT
 from agents.report_validator import ReportValidationError
 from agents.schema_adapter import build_gemini_report_schema
 from agents.provider_errors import classify_provider_error
+from agents.rag_service import (
+    AgentRAGService,
+    RAGUnavailableError
+)
+from agents.rag_metrics import summarize_rag
+from agents.investigation_prompt import build_investigation_prompt
 
 
 class SREAgent:
 
-    def __init__(self):
+    def __init__(self, *, rag_service=None):
         self.provider = GeminiProvider()
         self.report_generator = ReportGenerator(self.provider)
+
+        self.rag_service = (
+            rag_service
+            if rag_service is not None
+            else AgentRAGService()
+        )
 
     @staticmethod
     def build_tools(mcp: MCPClient):
@@ -89,7 +101,9 @@ class SREAgent:
         self,
         incident,
         evidence,
-        notes
+        notes,
+        *,
+        runbook_context=None
     ):
 
         payload = json.dumps(
@@ -97,7 +111,8 @@ class SREAgent:
                 "prompt": self.report_generator.build_prompt(
                     incident,
                     evidence,
-                    notes
+                    notes,
+                    runbook_context=runbook_context
                 ),
                 "system": REPORT_SYSTEM_PROMPT,
                 "schema": build_gemini_report_schema()
@@ -220,20 +235,58 @@ class SREAgent:
         stop_reason = None
         investigation_end = "Investigation not completed."
 
-        history = [
-            types.Content(
-                role="user",
-                parts=[
-                    types.Part.from_text(text=incident)
-                ]
-            )
-        ]
+        rag_result = None
+        runbook_context = None
+        history = []
 
         try:
 
             async with asyncio.timeout(
                 budget.limits.max_duration_seconds
             ):
+
+                # Retrieve advisory knowledge once per investigation.
+                rag_result = await self.rag_service.retrieve_async(
+                    incident
+                )
+
+                trace.append({
+                    "type": "rag_retrieval",
+                    "status": rag_result.status,
+                    "retrieval_requests": (
+                        rag_result.retrieval_requests
+                    ),
+                    "latency_ms": rag_result.latency_ms,
+                    "error_code": rag_result.error_code
+                })
+
+                limitations.extend(
+                    rag_result.limitations
+                )
+
+                self.rag_service.enforce_failure_policy(
+                    rag_result
+                )
+
+                if rag_result.status in (
+                    "completed", "partial"
+                ):
+
+                    runbook_context = rag_result.context
+
+                history = [
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_text(
+                                text=build_investigation_prompt(
+                                    incident,
+                                    rag_result
+                                )
+                            )
+                        ]
+                    )
+                ]
 
                 async with MCPClient.connect() as mcp:
 
@@ -256,7 +309,8 @@ class SREAgent:
                             self.estimate_report_tokens(
                                 incident,
                                 evidence,
-                                "\n".join(limitations)
+                                "\n".join(limitations),
+                                runbook_context=runbook_context
                             )
                         )
 
@@ -507,7 +561,8 @@ class SREAgent:
                 estimated = self.estimate_report_tokens(
                     incident,
                     evidence,
-                    notes
+                    notes,
+                    runbook_context=runbook_context
                 )
 
                 trace.append({
@@ -534,7 +589,8 @@ class SREAgent:
                 response = await self.report_generator.generate(
                     incident=incident,
                     evidence=evidence,
-                    investigation_notes=notes
+                    investigation_notes=notes,
+                    runbook_context=runbook_context
                 )
 
                 self.record_response(
@@ -578,7 +634,8 @@ class SREAgent:
                 validated_report = (
                     self.report_generator.parse_response(
                         response.text,
-                        evidence
+                        evidence,
+                        runbook_context=runbook_context
                     )
                 )
 
@@ -626,6 +683,16 @@ class SREAgent:
 
                 status = "budget_exhausted"
                 stop_reason = str(leaves[0])
+
+            elif leaves and all(
+                isinstance(leaf, RAGUnavailableError)
+                for leaf in leaves
+            ):
+
+                status = "rag_unavailable"
+                stop_reason = (
+                    "Required runbook retrieval is unavailable."
+                )
 
             elif leaves and all(
                 isinstance(leaf, TimeoutError)
@@ -694,6 +761,19 @@ class SREAgent:
             "report": report,
             "evidence": registry.records(),
             "evidence_summary": registry.summary(),
-            "metrics": budget.summary(),
+            "rag": (
+                rag_result.model_dump(mode="json")
+                if rag_result is not None
+                else None
+            ),
+            "metrics": {
+                **budget.summary(),
+                "rag": summarize_rag(rag_result),
+                "cited_runbook_references": (
+                    len(report.get("runbook_references", []))
+                    if report is not None
+                    else None
+                )
+            },
             "trace": trace
         }

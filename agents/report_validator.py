@@ -1,4 +1,5 @@
 from agents.schemas import IncidentReport
+from rag.retrieval.context_schemas import RunbookContext
 
 
 VALIDATION_CODES = frozenset({
@@ -14,7 +15,10 @@ VALIDATION_CODES = frozenset({
     "MISSING_EVIDENCE_LIMITATION",
     "REPORT_EMPTY",
     "REPORT_GENERATION_INCOMPLETE",
-    "REPORT_VALIDATION_FAILED"
+    "REPORT_VALIDATION_FAILED",
+    "UNKNOWN_RUNBOOK_REFERENCE",
+    "DUPLICATE_RUNBOOK_REFERENCE",
+    "RUNBOOK_CONTEXT_UNAVAILABLE"
 })
 
 
@@ -30,9 +34,60 @@ class ReportValidationError(ValueError):
         )) or ("REPORT_VALIDATION_FAILED",)
 
 
+def validate_runbook_references(
+    report: IncidentReport,
+    runbook_context: RunbookContext | None
+) -> list[str]:
+
+    errors = []
+
+    referenced_ids = [
+        item.reference_id
+        for item in report.runbook_references
+    ]
+
+    if not referenced_ids:
+        return errors
+
+    if len(referenced_ids) != len(set(referenced_ids)):
+
+        errors.append(
+            "DUPLICATE_RUNBOOK_REFERENCE"
+        )
+
+    if (
+        runbook_context is None
+        or runbook_context.status not in (
+            "completed", "partial"
+        )
+        or not runbook_context.citations
+    ):
+
+        errors.append(
+            "RUNBOOK_CONTEXT_UNAVAILABLE"
+        )
+
+        return errors
+
+    valid_ids = {
+        citation.reference_id
+        for citation in runbook_context.citations
+    }
+
+    if set(referenced_ids) - valid_ids:
+
+        errors.append(
+            "UNKNOWN_RUNBOOK_REFERENCE"
+        )
+
+    return errors
+
+
 def validate_report(
     report: IncidentReport,
-    collected_evidence: list[dict]
+    collected_evidence: list[dict],
+    *,
+    runbook_context: RunbookContext | None = None
 ) -> IncidentReport:
 
     errors = []
@@ -94,7 +149,15 @@ def validate_report(
     if not referenced_ids and not report.limitations:
         errors.append("MISSING_EVIDENCE_LIMITATION")
 
+    errors.extend(
+        validate_runbook_references(
+            report,
+            runbook_context
+        )
+    )
+
     if errors:
+
         raise ReportValidationError(
             "Structured report violates validation rules.",
             codes=errors

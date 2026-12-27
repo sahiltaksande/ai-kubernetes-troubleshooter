@@ -27,6 +27,25 @@ class EvidenceReference(StrictModel):
     observation: str = Field(min_length=1)
 
 
+class RunbookReference(StrictModel):
+
+    reference_id: str = Field(
+        pattern=r"^R[1-9][0-9]*$"
+    )
+
+    purpose: Literal[
+        "diagnostic_guidance",
+        "remediation_guidance",
+        "recovery_guidance",
+        "safety_guidance"
+    ]
+
+    explanation: str = Field(
+        min_length=1,
+        max_length=1000
+    )
+
+
 class RemediationStep(StrictModel):
 
     action: str = Field(min_length=1)
@@ -78,6 +97,10 @@ class IncidentReport(StrictModel):
     ]
 
     supporting_evidence: list[EvidenceReference]
+
+    runbook_references: list[RunbookReference] = Field(
+        default_factory=list
+    )
 
     recommended_remediation: list[RemediationStep]
 
