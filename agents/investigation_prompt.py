@@ -1,4 +1,4 @@
-import json
+from agents.evidence_optimizer import compact_json
 
 from agents.rag_schemas import AgentRAGResult
 
@@ -41,7 +41,4 @@ def build_investigation_prompt(
             "context": rag_result.context.context,
         }
 
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-    )
+    return compact_json(payload)

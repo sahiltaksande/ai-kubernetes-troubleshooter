@@ -1,0 +1,35 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: ai-sre-webhook
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  route:
+    receiver: ai-sre-backend
+    groupBy:
+      - alertname
+      - namespace
+      - pod
+    groupWait: 10s
+    groupInterval: 30s
+    repeatInterval: 30m
+    matchers:
+      - name: namespace
+        value: devsecops
+        matchType: "="
+      - name: alertname
+        value: "SRE.*"
+        matchType: "=~"
+  receivers:
+    - name: ai-sre-backend
+      webhookConfigs:
+        - url: http://host.docker.internal:8000/webhooks/alertmanager
+          sendResolved: true
+          httpConfig:
+            authorization:
+              type: Bearer
+              credentials:
+                name: sre-webhook-auth
+                key: token

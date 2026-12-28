@@ -13,6 +13,29 @@ load_dotenv(
 )
 
 
+def read_boolean_env(
+    name: str,
+    default: bool,
+) -> bool:
+
+    value = os.getenv(name)
+
+    if value is None:
+        return default
+
+    normalized = value.strip().lower()
+
+    if normalized == "true":
+        return True
+
+    if normalized == "false":
+        return False
+
+    raise ValueError(
+        f"{name} must be true or false."
+    )
+
+
 @dataclass(frozen=True)
 class AgentSettings:
 
@@ -40,7 +63,28 @@ class AgentSettings:
         )
     )
 
+    adaptive_tools_enabled: bool = field(
+        default_factory=lambda: read_boolean_env(
+            "AGENT_ADAPTIVE_TOOLS_ENABLED",
+            False,
+        )
+    )
+
+    dynamic_budget_enabled: bool = field(
+        default_factory=lambda: read_boolean_env(
+            "AGENT_DYNAMIC_BUDGET_ENABLED",
+            False,
+        )
+    )
+
     def __post_init__(self):
+
+        if type(self.dynamic_budget_enabled) is not bool:
+
+            raise TypeError(
+                "Dynamic budget flag must be boolean."
+            )
+
 
         limits = (
             self.max_llm_requests,
@@ -53,6 +97,12 @@ class AgentSettings:
 
             raise ValueError(
                 "Investigation limits must be positive."
+            )
+
+        if type(self.adaptive_tools_enabled) is not bool:
+
+            raise TypeError(
+                "Adaptive tool selection flag must be boolean."
             )
 
 

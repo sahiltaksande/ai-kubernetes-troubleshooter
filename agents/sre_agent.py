@@ -8,11 +8,21 @@ from pydantic import ValidationError
 from agents.budget import InvestigationBudget, BudgetExceeded
 from agents.costing.usage import normalize_gemini_usage
 from agents.costing.investigation_cost import summarize_investigation_cost
-from agents.mcp_client import MCPClient
+from agents.mcp_client import MCPClient, ALLOWED_TOOLS
+from agents.tool_selector import select_tools
+from agents.tool_expansion import (
+    expand_from_response,
+    expand_to_full,
+)
 from agents.prompts import SRE_SYSTEM_PROMPT
 from agents.providers.gemini import GeminiProvider
 from agents.configuration.gemini_settings import gemini_settings
 from agents.evidence import EvidenceRegistry, EvidenceLimitExceeded
+from agents.evidence_optimizer import project_tool_response
+from agents.context_accounting import (
+    measure_investigation_context,
+    measure_report_context,
+)
 from agents.report_generator import ReportGenerator, REPORT_SYSTEM_PROMPT
 from agents.report_validator import ReportValidationError
 from agents.schema_adapter import build_gemini_report_schema
@@ -52,7 +62,18 @@ class SREAgent:
         )
 
     @staticmethod
-    def build_tools(mcp: MCPClient):
+    def build_tools(
+        mcp: MCPClient,
+        selected_tools=None,
+    ):
+
+        selected = (
+            set(mcp.tools)
+            if selected_tools is None
+            else set(selected_tools)
+        )
+
+        selected.intersection_update(ALLOWED_TOOLS)
 
         declarations = [
             types.FunctionDeclaration(
@@ -60,7 +81,8 @@ class SREAgent:
                 description=tool["description"],
                 parameters_json_schema=tool["input_schema"]
             )
-            for tool in mcp.tools.values()
+            for name, tool in mcp.tools.items()
+            if name in selected
         ]
 
         return [
@@ -90,27 +112,42 @@ class SREAgent:
         )
 
     @staticmethod
-    def estimate_tokens(history, tools):
+    def measure_context(history, tools):
 
-        payload = json.dumps(
-            {
-                "history": [
-                    item.model_dump(mode="json")
-                    for item in history
-                ],
-                "tools": [
-                    tool.model_dump(mode="json")
-                    for tool in tools
-                ],
-                "system": SRE_SYSTEM_PROMPT
-            },
-            ensure_ascii=False
+        return measure_investigation_context(
+            history,
+            tools,
+            SRE_SYSTEM_PROMPT,
+            max_output_tokens=gemini_settings.max_tokens,
         )
 
-        return (
-            len(payload.encode("utf-8")) // 4
-            + gemini_settings.max_tokens
-            + 512
+    @staticmethod
+    def estimate_tokens(history, tools):
+
+        return SREAgent.measure_context(
+            history,
+            tools,
+        )["estimated_total_tokens"]
+
+    def measure_report_context(
+        self,
+        incident,
+        evidence,
+        notes,
+        *,
+        runbook_context=None
+    ):
+
+        return measure_report_context(
+            self.report_generator.build_prompt(
+                incident,
+                evidence,
+                notes,
+                runbook_context=runbook_context,
+            ),
+            REPORT_SYSTEM_PROMPT,
+            build_gemini_report_schema(),
+            max_output_tokens=gemini_settings.max_tokens,
         )
 
     def estimate_report_tokens(
@@ -122,25 +159,12 @@ class SREAgent:
         runbook_context=None
     ):
 
-        payload = json.dumps(
-            {
-                "prompt": self.report_generator.build_prompt(
-                    incident,
-                    evidence,
-                    notes,
-                    runbook_context=runbook_context
-                ),
-                "system": REPORT_SYSTEM_PROMPT,
-                "schema": build_gemini_report_schema()
-            },
-            ensure_ascii=False
-        )
-
-        return (
-            len(payload.encode("utf-8")) // 4
-            + gemini_settings.max_tokens
-            + 512
-        )
+        return self.measure_report_context(
+            incident,
+            evidence,
+            notes,
+            runbook_context=runbook_context,
+        )["estimated_total_tokens"]
 
     @staticmethod
     def record_response(
@@ -330,9 +354,30 @@ class SREAgent:
 
                 async with MCPClient.connect() as mcp:
 
-                    tools = self.build_tools(mcp)
+                    selection = select_tools(
+                        incident,
+                        mcp.tools,
+                        enabled=budget.limits.adaptive_tools_enabled,
+                    )
+
+                    trace.append({
+                        "type": "tool_selection",
+                        "stage": "initial",
+                        **selection.to_dict(),
+                    })
 
                     while True:
+
+                        request_selection = selection
+
+                        request_tool_names = frozenset(
+                            request_selection.selected_tools
+                        )
+
+                        tools = self.build_tools(
+                            mcp,
+                            request_tool_names,
+                        )
 
                         evidence = registry.records()
 
@@ -341,17 +386,27 @@ class SREAgent:
                             - budget.total_tokens
                         )
 
-                        investigation_estimate = (
-                            self.estimate_tokens(history, tools)
+                        context_measurement = (
+                            self.measure_context(history, tools)
                         )
 
-                        report_estimate = (
-                            self.estimate_report_tokens(
+                        investigation_estimate = (
+                            context_measurement["estimated_total_tokens"]
+                        )
+
+                        report_context_measurement = (
+                            self.measure_report_context(
                                 incident,
                                 evidence,
                                 "\n".join(limitations),
                                 runbook_context=runbook_context
                             )
+                        )
+
+                        report_estimate = (
+                            report_context_measurement[
+                                "estimated_total_tokens"
+                            ]
                         )
 
                         final_only = (
@@ -377,11 +432,20 @@ class SREAgent:
                         trace.append({
                             "type": "budget_check",
                             "stage": "investigation",
+                            "tool_selection": (
+                                request_selection.to_dict()
+                            ),
+                            "context_accounting": (
+                                context_measurement
+                            ),
                             "estimated_tokens": (
                                 investigation_estimate
                             ),
                             "estimated_report_tokens": (
                                 report_estimate
+                            ),
+                            "reserved_report_context": (
+                                report_context_measurement
                             ),
                             "remaining_tokens": remaining
                         })
@@ -429,6 +493,49 @@ class SREAgent:
                                 "Model ended diagnostic investigation."
                             )
 
+                            if (
+                                finish == "STOP"
+                                and not evidence
+                                and selection.profile != "full"
+                            ):
+
+                                selection = expand_to_full(
+                                    selection,
+                                    mcp.tools,
+                                    reason="no_evidence_fallback",
+                                )
+
+                                trace.append({
+                                    "type": "tool_selection",
+                                    "stage": "expansion",
+                                    **selection.to_dict(),
+                                })
+
+                                history.append(
+                                    response.candidates[0].content
+                                )
+
+                                history.append(
+                                    types.Content(
+                                        role="user",
+                                        parts=[
+                                            types.Part.from_text(
+                                                text=(
+                                                    "No diagnostic evidence "
+                                                    "has been collected. "
+                                                    "Additional authorized "
+                                                    "tools are now available. "
+                                                    "Continue investigation "
+                                                    "if useful evidence can "
+                                                    "be obtained."
+                                                )
+                                            )
+                                        ],
+                                    )
+                                )
+
+                                continue
+
                             if finish != "STOP":
 
                                 limitations.append(
@@ -461,6 +568,7 @@ class SREAgent:
                             )
 
                             signature = None
+                            hidden_tool_request = False
 
                             if valid_arguments:
 
@@ -483,11 +591,43 @@ class SREAgent:
                                     "error": "Malformed tool arguments."
                                 }
 
-                            elif name not in mcp.tools:
+                            elif (
+                                name not in ALLOWED_TOOLS
+                                or name not in mcp.tools
+                            ):
 
                                 result = {
                                     "success": False,
                                     "error": "Unauthorized tool."
+                                }
+
+                            elif name not in request_tool_names:
+
+                                hidden_tool_request = True
+
+                                expanded = expand_to_full(
+                                    selection,
+                                    mcp.tools,
+                                    reason="hidden_tool_requested",
+                                )
+
+                                if expanded != selection:
+
+                                    selection = expanded
+
+                                    trace.append({
+                                        "type": "tool_selection",
+                                        "stage": "expansion",
+                                        **selection.to_dict(),
+                                    })
+
+                                result = {
+                                    "success": False,
+                                    "error": (
+                                        "Tool was not exposed for this "
+                                        "request. It may be requested "
+                                        "in the next diagnostic turn."
+                                    )
                                 }
 
                             elif signature in seen_calls:
@@ -578,16 +718,43 @@ class SREAgent:
                                         telemetry_tool_result
                                     )
 
-                            if not result["success"]:
+                                if not evidence_limit_reached:
+
+                                    expanded = expand_from_response(
+                                        selection,
+                                        mcp.tools,
+                                        name,
+                                        result,
+                                    )
+
+                                    if expanded != selection:
+
+                                        selection = expanded
+
+                                        trace.append({
+                                            "type": "tool_selection",
+                                            "stage": "expansion",
+                                            **selection.to_dict(),
+                                        })
+
+                            if (
+                                not result["success"]
+                                and not hidden_tool_request
+                            ):
 
                                 limitations.append(
                                     f"Diagnostic call {name} "
                                     "did not provide usable evidence."
                                 )
 
+                            projected_result = project_tool_response(
+                                name,
+                                result,
+                            )
+
                             part = types.Part.from_function_response(
                                 name=name,
-                                response=result
+                                response=projected_result
                             )
 
                             if getattr(call, "id", None):
@@ -629,12 +796,18 @@ class SREAgent:
                     )
                 )
 
-                estimated = self.estimate_report_tokens(
-                    incident,
-                    evidence,
-                    notes,
-                    runbook_context=runbook_context
+                report_context_measurement = (
+                    self.measure_report_context(
+                        incident,
+                        evidence,
+                        notes,
+                        runbook_context=runbook_context
+                    )
                 )
+
+                estimated = report_context_measurement[
+                    "estimated_total_tokens"
+                ]
 
                 trace.append({
                     "type": "finalization",
@@ -645,6 +818,9 @@ class SREAgent:
                 trace.append({
                     "type": "budget_check",
                     "stage": "report_generation",
+                    "context_accounting": (
+                        report_context_measurement
+                    ),
                     "estimated_tokens": estimated,
                     "remaining_tokens": max(
                         0,

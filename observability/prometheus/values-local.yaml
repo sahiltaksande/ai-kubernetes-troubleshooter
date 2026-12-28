@@ -43,6 +43,11 @@ grafana:
 alertmanager:
   enabled: true
   alertmanagerSpec:
+    alertmanagerConfigSelector:
+      matchLabels:
+        release: monitoring
+    alertmanagerConfigMatcherStrategy:
+      type: None
     replicas: 1
     retention: 24h
     resources:

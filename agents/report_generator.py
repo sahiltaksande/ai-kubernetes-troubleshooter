@@ -1,4 +1,4 @@
-import json
+from agents.evidence_optimizer import compact_json
 
 from google.genai import types
 
@@ -109,10 +109,7 @@ class ReportGenerator:
                 ]
             }
 
-        return json.dumps(
-            payload,
-            ensure_ascii=False
-        )
+        return compact_json(payload)
 
     @staticmethod
     def build_config():
