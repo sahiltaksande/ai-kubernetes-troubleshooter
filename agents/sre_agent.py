@@ -22,6 +22,18 @@ from agents.rag_service import (
 from agents.rag_metrics import summarize_rag
 from agents.investigation_prompt import build_investigation_prompt
 
+from agents.observability.instrumentation import (
+    safe_span,
+    record_investigation_result,
+    llm_span,
+    record_llm_response,
+    mark_success,
+    mcp_span,
+    record_mcp_result,
+    record_rag_result,
+)
+
+
 
 class SREAgent:
 
@@ -213,6 +225,19 @@ class SREAgent:
 
     async def investigate(self, incident: str) -> dict:
 
+        with safe_span("sre.investigation") as span:
+
+            result = await self._investigate(incident)
+
+            record_investigation_result(
+                span,
+                result
+            )
+
+            return result
+
+    async def _investigate(self, incident: str) -> dict:
+
         if not incident.strip():
             raise ValueError(
                 "Incident description cannot be empty."
@@ -246,9 +271,13 @@ class SREAgent:
             ):
 
                 # Retrieve advisory knowledge once per investigation.
-                rag_result = await self.rag_service.retrieve_async(
-                    incident
-                )
+                with safe_span("rag.retrieve") as span:
+
+                    rag_result = await self.rag_service.retrieve_async(
+                        incident
+                    )
+
+                    record_rag_result(span, rag_result)
 
                 trace.append({
                     "type": "rag_retrieval",
@@ -350,24 +379,34 @@ class SREAgent:
                             investigation_estimate
                         )
 
-                        started = time.perf_counter()
+                        with llm_span(
+                            "investigation",
+                            gemini_settings.model_id,
+                            budget.llm_requests
+                        ) as span:
 
-                        response = await (
-                            self.provider.client.aio.models
-                            .generate_content(
-                                model=gemini_settings.model_id,
-                                contents=history,
-                                config=self.build_config(tools)
+                            started = time.perf_counter()
+
+                            response = await (
+                                self.provider.client.aio.models
+                                .generate_content(
+                                    model=gemini_settings.model_id,
+                                    contents=history,
+                                    config=self.build_config(tools)
+                                )
                             )
-                        )
 
-                        self.record_response(
-                            response,
-                            budget,
-                            trace,
-                            started,
-                            "investigation"
-                        )
+                            record_llm_response(span, response)
+
+                            self.record_response(
+                                response,
+                                budget,
+                                trace,
+                                started,
+                                "investigation"
+                            )
+
+                            mark_success(span)
 
                         calls = response.function_calls or []
 
@@ -469,43 +508,64 @@ class SREAgent:
                                 budget.reserve_tool_call()
                                 seen_calls.add(signature)
 
-                                result = await mcp.call_tool(
+                                with mcp_span(
                                     name,
-                                    arguments
-                                )
+                                    budget.tool_calls
+                                ) as span:
 
-                                trace.append({
-                                    "type": "tool",
-                                    "name": name,
-                                    "success": result["success"],
-                                    "latency_ms": result["latency_ms"]
-                                })
+                                    result = await mcp.call_tool(
+                                        name,
+                                        arguments
+                                    )
 
-                                if result["success"]:
+                                    telemetry_tool_result = {
+                                        "success": result["success"],
+                                        "latency_ms": result["latency_ms"],
+                                    }
 
-                                    try:
+                                    trace.append({
+                                        "type": "tool",
+                                        "name": name,
+                                        "success": result["success"],
+                                        "latency_ms": result["latency_ms"]
+                                    })
 
-                                        evidence_id = registry.add(
-                                            name,
-                                            arguments,
-                                            result
-                                        )
+                                    if result["success"]:
 
-                                        result["evidence_id"] = (
-                                            evidence_id
-                                        )
+                                        try:
 
-                                    except EvidenceLimitExceeded:
-
-                                        evidence_limit_reached = True
-
-                                        result = {
-                                            "success": False,
-                                            "error": (
-                                                "Evidence storage "
-                                                "limit reached."
+                                            evidence_id = registry.add(
+                                                name,
+                                                arguments,
+                                                result
                                             )
-                                        }
+
+                                            result["evidence_id"] = (
+                                                evidence_id
+                                            )
+
+                                        except EvidenceLimitExceeded:
+
+                                            evidence_limit_reached = True
+
+                                            result = {
+                                                "success": False,
+                                                "error": (
+                                                    "Evidence storage "
+                                                    "limit reached."
+                                                )
+                                            }
+
+                                    if "evidence_id" in result:
+
+                                        telemetry_tool_result["evidence_id"] = (
+                                            result["evidence_id"]
+                                        )
+
+                                    record_mcp_result(
+                                        span,
+                                        telemetry_tool_result
+                                    )
 
                             if not result["success"]:
 
@@ -584,22 +644,32 @@ class SREAgent:
 
                 budget.reserve_llm_request(estimated)
 
-                started = time.perf_counter()
+                with llm_span(
+                    "report_generation",
+                    gemini_settings.model_id,
+                    budget.llm_requests
+                ) as span:
 
-                response = await self.report_generator.generate(
-                    incident=incident,
-                    evidence=evidence,
-                    investigation_notes=notes,
-                    runbook_context=runbook_context
-                )
+                    started = time.perf_counter()
 
-                self.record_response(
-                    response,
-                    budget,
-                    trace,
-                    started,
-                    "report_generation"
-                )
+                    response = await self.report_generator.generate(
+                        incident=incident,
+                        evidence=evidence,
+                        investigation_notes=notes,
+                        runbook_context=runbook_context
+                    )
+
+                    record_llm_response(span, response)
+
+                    self.record_response(
+                        response,
+                        budget,
+                        trace,
+                        started,
+                        "report_generation"
+                    )
+
+                    mark_success(span)
 
                 stop_reason = self.finish_reason(response)
 

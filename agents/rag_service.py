@@ -2,6 +2,18 @@ import asyncio
 import time
 
 from dataclasses import replace
+from contextlib import ExitStack
+
+from agents.observability.instrumentation import (
+    safe_span,
+    set_attributes,
+    mark_success,
+)
+
+from agents.observability.rag_instrumentation import (
+    TracedEmbeddingProvider,
+    TracedVectorStore,
+)
 
 from agents.configuration.rag_settings import (
     AgentRAGSettings,
@@ -35,32 +47,36 @@ class AgentRAGService:
 
     def execute_retrieval(self, query: str):
 
-        from qdrant_client import models
+        with safe_span("rag.dependencies") as span:
 
-        from rag.configuration.embedding_settings import (
-            embedding_settings,
-        )
+            from qdrant_client import models
 
-        from rag.configuration.vector_store_settings import (
-            vector_store_settings,
-        )
+            from rag.configuration.embedding_settings import (
+                embedding_settings,
+            )
 
-        from rag.providers.gemini_provider import (
-            GeminiEmbeddingProvider,
-        )
+            from rag.configuration.vector_store_settings import (
+                vector_store_settings,
+            )
 
-        from rag.vector_store.qdrant_store import (
-            QdrantVectorStore,
-            VectorStoreError,
-        )
+            from rag.providers.gemini_provider import (
+                GeminiEmbeddingProvider,
+            )
 
-        from rag.retrieval.retriever import (
-            RunbookRetriever,
-        )
+            from rag.vector_store.qdrant_store import (
+                QdrantVectorStore,
+                VectorStoreError,
+            )
 
-        from rag.retrieval.context_builder import (
-            RunbookContextBuilder,
-        )
+            from rag.retrieval.retriever import (
+                RunbookRetriever,
+            )
+
+            from rag.retrieval.context_builder import (
+                RunbookContextBuilder,
+            )
+
+            mark_success(span)
 
         class ReadOnlyVectorStore(QdrantVectorStore):
 
@@ -136,27 +152,62 @@ class AgentRAGService:
             ),
         )
 
-        with ReadOnlyVectorStore(
-            settings=vector_config,
-            embeddings=embedding_config,
-        ) as store:
+        resources = ExitStack()
 
-            with GeminiEmbeddingProvider(
-                settings=embedding_config,
-            ) as provider:
+        try:
 
-                retriever = RunbookRetriever(
-                    store=store,
-                    provider=provider,
+            with safe_span("rag.client_initialization") as span:
+
+                store = resources.enter_context(
+                    ReadOnlyVectorStore(
+                        settings=vector_config,
+                        embeddings=embedding_config,
+                    )
                 )
 
-                retrieval = retriever.retrieve(query)
+                provider = resources.enter_context(
+                    GeminiEmbeddingProvider(
+                        settings=embedding_config,
+                    )
+                )
+
+                retriever = RunbookRetriever(
+                    store=TracedVectorStore(store),
+                    provider=TracedEmbeddingProvider(provider),
+                )
+
+                mark_success(span)
+
+            retrieval = retriever.retrieve(query)
+
+            with safe_span("rag.context_build") as span:
 
                 context = RunbookContextBuilder().build(
                     retrieval
                 )
 
-                return retrieval, context
+                set_attributes(span, {
+                    "sre.rag.context_status":
+                        context.status,
+                    "sre.rag.included_chunks":
+                        context.metrics.included_chunks,
+                    "sre.rag.context_characters":
+                        context.metrics.context_characters,
+                    "sre.rag.estimated_context_tokens":
+                        context.metrics.estimated_tokens,
+                })
+
+                mark_success(span)
+
+            return retrieval, context
+
+        finally:
+
+            with safe_span("rag.client_cleanup") as span:
+
+                resources.close()
+
+                mark_success(span)
 
     def retrieve(self, query: str) -> AgentRAGResult:
 
