@@ -1,0 +1,37 @@
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: sre-dashboard-tgc
+  namespace: ai-sre
+spec:
+  targetReference:
+    name: sre-dashboard
+  defaultConfiguration:
+    targetType: ip
+    protocol: HTTP
+    healthCheckConfig:
+      healthCheckProtocol: HTTP
+      healthCheckPath: /healthz
+      healthCheckPort: traffic-port
+      healthCheckInterval: 15
+      healthyThresholdCount: 2
+      unhealthyThresholdCount: 2
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: sre-backend-tgc
+  namespace: ai-sre
+spec:
+  targetReference:
+    name: sre-backend
+  defaultConfiguration:
+    targetType: ip
+    protocol: HTTP
+    healthCheckConfig:
+      healthCheckProtocol: HTTP
+      healthCheckPath: /health
+      healthCheckPort: traffic-port
+      healthCheckInterval: 15
+      healthyThresholdCount: 2
+      unhealthyThresholdCount: 2

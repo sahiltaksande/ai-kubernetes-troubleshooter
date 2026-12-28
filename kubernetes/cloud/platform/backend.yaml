@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sre-backend
+  namespace: ai-sre
+spec:
+  type: ClusterIP
+  selector:
+    app: sre-backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sre-backend
+  namespace: ai-sre
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sre-backend
+  template:
+    metadata:
+      labels:
+        app: sre-backend
+    spec:
+      serviceAccountName: sre-mcp-reader
+      automountServiceAccountToken: true
+      containers:
+        - name: backend
+          image: 742875367662.dkr.ecr.ap-south-1.amazonaws.com/ai-sre-backend:v3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: sre-backend-config
+            - secretRef:
+                name: sre-backend-secret
+          env:
+            - name: SRE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sre-database-secret
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+          volumeMounts:
+            - name: remediation-auth
+              mountPath: /etc/sre-remediation
+              readOnly: true
+      volumes:
+        - name: remediation-auth
+          secret:
+            secretName: sre-remediation-auth

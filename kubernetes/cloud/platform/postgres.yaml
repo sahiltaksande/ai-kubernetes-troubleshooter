@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sre-postgres
+  namespace: ai-sre
+spec:
+  clusterIP: None
+  selector:
+    app: sre-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sre-postgres
+  namespace: ai-sre
+spec:
+  serviceName: sre-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sre-postgres
+  template:
+    metadata:
+      labels:
+        app: sre-postgres
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: sre-database-secret
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/postgres
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - sre_admin
+                - -d
+                - sre_platform
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: gp3
+        resources:
+          requests:
+            storage: 5Gi

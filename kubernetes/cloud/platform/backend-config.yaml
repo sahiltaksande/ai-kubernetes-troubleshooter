@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sre-backend-config
+  namespace: ai-sre
+data:
+  LLM_PROVIDER: gemini
+  GEMINI_MODEL_ID: gemini-3.5-flash-lite
+  GEMINI_MAX_TOKENS: "1024"
+  GEMINI_TEMPERATURE: "0.0"
+
+  AGENT_MAX_LLM_REQUESTS: "8"
+  AGENT_MAX_TOOL_CALLS: "12"
+  AGENT_MAX_TOTAL_TOKENS: "20000"
+  AGENT_MAX_DURATION_SECONDS: "180"
+  AGENT_ADAPTIVE_TOOLS_ENABLED: "false"
+  AGENT_DYNAMIC_BUDGET_ENABLED: "false"
+
+  K8S_AUTH_MODE: incluster
+  PROMETHEUS_URL: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+  LOKI_URL: http://loki.monitoring.svc.cluster.local:3100
+  ALERTMANAGER_URL: http://monitoring-kube-prometheus-alertmanager.monitoring.svc.cluster.local:9093
+
+  EMBEDDING_MODEL_ID: gemini-embedding-2
+  EMBEDDING_DIMENSIONS: "768"
+  QDRANT_URL: http://qdrant.ai-sre.svc.cluster.local:6333
+  QDRANT_COLLECTION: sre_runbooks_v1
+
+  RAG_DEFAULT_TOP_K: "7"
+  RAG_MAX_TOP_K: "20"
+  RAG_SCORE_THRESHOLD: "0.60"
+  RAG_MAX_CONTEXT_CHARS: "6000"
+
+  AGENT_RAG_ENABLED: "true"
+  AGENT_RAG_TIMEOUT_SECONDS: "20"
+  AGENT_RAG_MAX_REQUESTS: "1"
+  AGENT_RAG_FAILURE_MODE: continue
+
+  TELEMETRY_MODE: otlp
+  TELEMETRY_SERVICE_NAME: ai-sre-agent
+  TELEMETRY_ENVIRONMENT: eks
+  TELEMETRY_SAMPLE_RATIO: "1.0"
+
+  EVALUATION_JUDGE_ENABLED: "false"
+  EVALUATION_PUBLISH_ENABLED: "false"
+
+  SRE_DB_HOST: sre-postgres.ai-sre.svc.cluster.local
+  SRE_DB_PORT: "5432"
+  SRE_DB_NAME: sre_platform
+  SRE_DB_USER: sre_admin
+
+  SRE_REMEDIATION_KUBECONFIG: /etc/sre-remediation/kubeconfig.yaml
+  SRE_REMEDIATION_ENABLED: "false"

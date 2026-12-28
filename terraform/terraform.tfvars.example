@@ -1,0 +1,8 @@
+aws_region           = "ap-south-1"
+project_name         = "ai-sre"
+cluster_version      = "1.37"
+instance_type        = "m7i-flex.large"
+desired_nodes        = 2
+min_nodes            = 2
+max_nodes            = 3
+allowed_public_cidrs = ["203.0.113.10/32"]

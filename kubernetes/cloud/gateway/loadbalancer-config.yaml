@@ -1,0 +1,14 @@
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: sre-alb-config
+  namespace: ai-sre
+spec:
+  loadBalancerName: ai-sre-platform-alb
+  scheme: internet-facing
+  ipAddressType: ipv4
+  sourceRanges:
+    - 203.0.113.10/32
+  tags:
+    Project: ai-sre-platform
+    Environment: dev

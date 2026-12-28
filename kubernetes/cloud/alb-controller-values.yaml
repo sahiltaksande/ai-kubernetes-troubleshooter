@@ -1,0 +1,25 @@
+clusterName: ai-sre-eks-cluster
+
+region: ap-south-1
+
+vpcId: vpc-05f1904bfb7c4a677
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+defaultTargetType: ip
+
+featureGates:
+  ALBGatewayAPI: true
+  NLBGatewayAPI: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
