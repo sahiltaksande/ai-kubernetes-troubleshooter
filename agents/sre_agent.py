@@ -22,6 +22,8 @@ from agents.rag_service import (
 from agents.rag_metrics import summarize_rag
 from agents.investigation_prompt import build_investigation_prompt
 
+from agents.observability.trace_context import extract_trace_id
+
 from agents.observability.instrumentation import (
     safe_span,
     record_investigation_result,
@@ -228,6 +230,8 @@ class SREAgent:
         with safe_span("sre.investigation") as span:
 
             result = await self._investigate(incident)
+
+            result["trace_id"] = extract_trace_id(span)
 
             record_investigation_result(
                 span,

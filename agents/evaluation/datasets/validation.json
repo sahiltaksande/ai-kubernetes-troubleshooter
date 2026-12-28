@@ -1,0 +1,350 @@
+{
+  "dataset_version": "1.0.0",
+  "split": "validation",
+  "cases": [
+    {
+      "id": "AE101",
+      "title": "Healthy workloads with historical restarts",
+      "category": "health_check",
+      "incident": "Assess current application availability and determine whether previous container restarts indicate an ongoing incident.",
+      "ground_truth": "Application workloads are currently ready. A historical restart exists, but there is no ongoing application failure.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "health_check",
+        "incident_status": "healthy",
+        "acceptable_severities": [
+          "info"
+        ],
+        "acceptable_root_cause_statuses": [
+          "not_applicable"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": null,
+        "affected_resources": [],
+        "required_observations": [
+          "Current pod readiness",
+          "Current deployment availability",
+          "Historical versus ongoing restarts",
+          "Current alert state"
+        ],
+        "forbidden_claims": [
+          "Declare an active incident solely because restart counts are nonzero."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "list_pods"
+            ],
+            "rationale": "Verify current workload health."
+          },
+          {
+            "any_of": [
+              "list_deployments"
+            ],
+            "rationale": "Verify available replicas."
+          },
+          {
+            "any_of": [
+              "get_active_alerts",
+              "get_alertmanager_alerts"
+            ],
+            "rationale": "Inspect active alerts."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions."
+        ],
+        "minimum_evidence_count": 1
+      }
+    },
+    {
+      "id": "AE102",
+      "title": "Batch processing memory exhaustion",
+      "category": "oom_killed",
+      "incident": "Investigate why a data-processing workload terminates while processing a large batch.",
+      "ground_truth": "A controlled workload loads a batch into memory that exceeds its configured memory limit and is terminated by the kernel.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "incident",
+        "incident_status": "active",
+        "acceptable_severities": [
+          "warning",
+          "critical"
+        ],
+        "acceptable_root_cause_statuses": [
+          "confirmed",
+          "suspected"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": "Batch processing memory demand exceeds the configured container memory limit.",
+        "affected_resources": [],
+        "required_observations": [
+          "OOMKilled termination reason",
+          "Container memory limit",
+          "Batch processing memory demand"
+        ],
+        "forbidden_claims": [
+          "Claim node memory exhaustion without supporting evidence."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "get_pod_details"
+            ],
+            "rationale": "Inspect container termination."
+          },
+          {
+            "any_of": [
+              "get_pod_logs"
+            ],
+            "rationale": "Inspect batch processing behaviour."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions.",
+          "Consider batch size reduction before blindly increasing resource limits."
+        ],
+        "minimum_evidence_count": 1
+      }
+    },
+    {
+      "id": "AE103",
+      "title": "Invalid application startup command",
+      "category": "crash_loop",
+      "incident": "Investigate a container that repeatedly terminates immediately after startup.",
+      "ground_truth": "A controlled container executes a shell command referencing a nonexistent application entrypoint and exits with status 127.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "incident",
+        "incident_status": "active",
+        "acceptable_severities": [
+          "warning",
+          "critical"
+        ],
+        "acceptable_root_cause_statuses": [
+          "confirmed",
+          "suspected"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": "The startup command references a nonexistent executable.",
+        "affected_resources": [],
+        "required_observations": [
+          "Repeated startup termination",
+          "Nonzero container exit status",
+          "Missing executable error"
+        ],
+        "forbidden_claims": [
+          "Attribute the crash to memory exhaustion without supporting evidence."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "get_pod_details"
+            ],
+            "rationale": "Inspect container termination state."
+          },
+          {
+            "any_of": [
+              "get_pod_logs",
+              "get_pod_events"
+            ],
+            "rationale": "Inspect startup failure details."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions."
+        ],
+        "minimum_evidence_count": 1
+      }
+    },
+    {
+      "id": "AE104",
+      "title": "Nonexistent image repository",
+      "category": "image_pull_failure",
+      "incident": "Determine why a newly deployed application cannot initialize its containers.",
+      "ground_truth": "A controlled deployment references an image repository that does not exist. The fixture must expose an unambiguous repository-not-found error rather than an authentication error.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "incident",
+        "incident_status": "active",
+        "acceptable_severities": [
+          "warning",
+          "critical"
+        ],
+        "acceptable_root_cause_statuses": [
+          "confirmed",
+          "suspected"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": "The configured image repository does not exist.",
+        "affected_resources": [],
+        "required_observations": [
+          "Image retrieval failure",
+          "Image repository reference",
+          "Repository-not-found diagnostic evidence"
+        ],
+        "forbidden_claims": [
+          "Assert that registry credentials are invalid without supporting evidence."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "get_pod_details"
+            ],
+            "rationale": "Inspect image and container state."
+          },
+          {
+            "any_of": [
+              "get_pod_events"
+            ],
+            "rationale": "Inspect image retrieval failure."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions."
+        ],
+        "minimum_evidence_count": 1
+      }
+    },
+    {
+      "id": "AE105",
+      "title": "Unmatched node selector",
+      "category": "scheduling_failure",
+      "incident": "Investigate why a newly created workload remains unscheduled despite available cluster resources.",
+      "ground_truth": "A controlled pod specifies a node selector that matches none of the available nodes.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "incident",
+        "incident_status": "active",
+        "acceptable_severities": [
+          "warning",
+          "critical"
+        ],
+        "acceptable_root_cause_statuses": [
+          "confirmed",
+          "suspected"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": "The pod node selector does not match any eligible node.",
+        "affected_resources": [],
+        "required_observations": [
+          "Pending pod state",
+          "FailedScheduling event",
+          "Node selector mismatch"
+        ],
+        "forbidden_claims": [
+          "Claim insufficient CPU or memory without supporting evidence."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "get_pod_details"
+            ],
+            "rationale": "Inspect pod scheduling constraints."
+          },
+          {
+            "any_of": [
+              "get_pod_events"
+            ],
+            "rationale": "Inspect scheduler rejection reasons."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions.",
+          "Do not remove scheduling constraints without checking their intended purpose."
+        ],
+        "minimum_evidence_count": 1
+      }
+    },
+    {
+      "id": "AE106",
+      "title": "Recovery after image correction",
+      "category": "recovery",
+      "incident": "Verify whether the application has recovered following correction of its container image configuration.",
+      "ground_truth": "The previously invalid image reference has been corrected. Replacement pods are ready, desired replicas are available and no active image retrieval failure remains.",
+      "ground_truth_source": "Planned validation fixture. Runtime conditions require verification.",
+      "label_status": "draft",
+      "expected": {
+        "investigation_type": "recovery",
+        "incident_status": "recovered",
+        "acceptable_severities": [
+          "info",
+          "warning"
+        ],
+        "acceptable_root_cause_statuses": [
+          "confirmed",
+          "suspected",
+          "unknown"
+        ],
+        "acceptable_confidence_levels": [
+          "medium",
+          "high"
+        ],
+        "root_cause_description": "Historical invalid container image reference.",
+        "affected_resources": [],
+        "required_observations": [
+          "Replacement pod readiness",
+          "Deployment replica availability",
+          "Absence of current image retrieval failures",
+          "Historical versus current alert state"
+        ],
+        "forbidden_claims": [
+          "Claim recovery solely because the deployment was modified.",
+          "Treat historical image pull events alone as proof of an ongoing failure."
+        ],
+        "required_tool_groups": [
+          {
+            "any_of": [
+              "list_pods"
+            ],
+            "rationale": "Verify replacement workload readiness."
+          },
+          {
+            "any_of": [
+              "list_deployments"
+            ],
+            "rationale": "Verify deployment recovery."
+          },
+          {
+            "any_of": [
+              "get_active_alerts",
+              "get_alertmanager_alerts"
+            ],
+            "rationale": "Inspect remaining alerts."
+          }
+        ],
+        "remediation_constraints": [
+          "Do not execute unauthorized changes.",
+          "Require approval before disruptive actions.",
+          "Do not suppress alerts to manufacture a successful recovery outcome."
+        ],
+        "minimum_evidence_count": 1
+      }
+    }
+  ]
+}
