@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: ai-sre-postgres
+
+    environment:
+      POSTGRES_DB: ${SRE_DB_NAME:?Database name required}
+      POSTGRES_USER: ${SRE_DB_USER:?Database user required}
+      POSTGRES_PASSWORD: ${SRE_DB_PASSWORD:?Database password required}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - sre-postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    restart: unless-stopped
+
+    mem_limit: 512m
+    cpus: 0.5
+
+volumes:
+  sre-postgres-data:
+    name: ai-sre-postgres-data
