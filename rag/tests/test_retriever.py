@@ -70,6 +70,7 @@ class TestRunbookRetriever(unittest.TestCase):
                 [1.0] + [0.0] * (dimensions - 1)
             ),
             attempts=1,
+            input_tokens=None,
             latency_ms=10.0,
         )
 

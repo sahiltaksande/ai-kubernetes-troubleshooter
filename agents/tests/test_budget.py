@@ -49,6 +49,8 @@ class BudgetTests(unittest.TestCase):
 
     def test_token_usage(self):
 
+        self.budget.reserve_llm_request(400)
+
         self.budget.record_usage(
             input_tokens=200,
             output_tokens=100,
@@ -67,6 +69,8 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(self.budget.llm_requests, 0)
 
     def test_actual_token_limit(self):
+
+        self.budget.reserve_llm_request(900)
 
         with self.assertRaises(BudgetExceeded):
 
@@ -89,6 +93,8 @@ class BudgetTests(unittest.TestCase):
             self.budget.reserve_llm_request(100)
 
     def test_invalid_usage(self):
+
+        self.budget.reserve_llm_request(100)
 
         with self.assertRaises(ValueError):
             self.budget.record_usage(-1, 0, 0)

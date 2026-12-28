@@ -3,6 +3,10 @@ import time
 
 from qdrant_client import models
 
+from rag.providers.embedding_cost import (
+    estimate_embedding_cost,
+)
+
 from rag.configuration.retrieval_settings import (
     retrieval_settings,
 )
@@ -271,6 +275,15 @@ class RunbookRetriever:
         metrics = RetrievalMetrics(
             embedding_requests=1,
             embedding_api_attempts=embedding.attempts,
+
+            embedding_input_tokens=embedding.input_tokens,
+
+            estimated_embedding_cost_usd=estimate_embedding_cost(
+                provider=embedding.provider,
+                model=embedding.model,
+                input_tokens=embedding.input_tokens,
+                attempts=embedding.attempts,
+            ),
             embedding_latency_ms=round(
                 embedding.latency_ms,
                 2,

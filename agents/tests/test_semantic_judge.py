@@ -225,12 +225,140 @@ class TestSemanticJudge(
             3900,
         )
 
-    async def test_unknown_cost_remains_null(self):
+    async def test_complete_usage_cost(self):
 
         result = await self.evaluate()
 
+        self.assertEqual(
+            result.metrics.estimated_cost_usd,
+            0.00265,
+        )
+
+    async def test_cost_with_thinking_tokens(self):
+
+        provider = MockJudgeProvider(
+            overrides={
+                "thinking_tokens": 200,
+                "total_tokens": 3900,
+            }
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
+        self.assertEqual(
+            result.metrics.estimated_cost_usd,
+            0.00315,
+        )
+
+    async def test_cost_missing_thinking_reconciled(self):
+
+        provider = MockJudgeProvider(
+            overrides={
+                "thinking_tokens": None,
+            }
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
+        self.assertEqual(
+            result.metrics.estimated_cost_usd,
+            0.00265,
+        )
+
+    async def test_cost_missing_thinking_unreconciled(self):
+
+        provider = MockJudgeProvider(
+            overrides={
+                "thinking_tokens": None,
+                "total_tokens": 3900,
+            }
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
         self.assertIsNone(
             result.metrics.estimated_cost_usd
+        )
+
+    async def test_cost_missing_input_tokens(self):
+
+        provider = MockJudgeProvider(
+            overrides={
+                "input_tokens": None,
+            }
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
+        self.assertIsNone(
+            result.metrics.estimated_cost_usd
+        )
+
+    async def test_cost_provider_failure(self):
+
+        provider = MockJudgeProvider(
+            error=JudgeProviderError(
+                "PROVIDER_UNAVAILABLE"
+            )
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
+        self.assertEqual(
+            result.metrics.requests,
+            1,
+        )
+
+        self.assertIsNone(
+            result.metrics.estimated_cost_usd
+        )
+
+    async def test_cost_invalid_response(self):
+
+        provider = MockJudgeProvider(
+            overrides={
+                "text": "invalid JSON",
+            }
+        )
+
+        result = await self.evaluate(
+            provider=provider
+        )
+
+        self.assertEqual(
+            result.status,
+            "validation_failed",
+        )
+
+        self.assertEqual(
+            result.metrics.estimated_cost_usd,
+            0.00265,
+        )
+
+    async def test_cost_rejected_input(self):
+
+        self.result["report"] = None
+
+        result = await self.evaluate()
+
+        self.assertEqual(
+            result.metrics.requests,
+            0,
+        )
+
+        self.assertEqual(
+            result.metrics.estimated_cost_usd,
+            0.0,
         )
 
     async def test_missing_report(self):

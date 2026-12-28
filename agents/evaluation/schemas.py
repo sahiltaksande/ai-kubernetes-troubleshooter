@@ -370,7 +370,25 @@ class ExecutionMetrics(StrictModel):
         ge=0,
     )
 
+    embedding_input_tokens: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+    )
+
     estimated_llm_cost_usd: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+    )
+
+    estimated_embedding_cost_usd: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+    )
+
+    estimated_investigation_cost_usd: float | None = Field(
         default=None,
         ge=0,
         allow_inf_nan=False,

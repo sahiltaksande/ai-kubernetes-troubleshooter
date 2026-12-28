@@ -17,6 +17,11 @@ def summarize_rag(
         else None
     )
 
+    disabled = (
+        result is not None
+        and result.status == "disabled"
+    )
+
     return {
         "status": (
             result.status
@@ -36,15 +41,25 @@ def summarize_rag(
         "embedding_requests": (
             retrieval.embedding_requests
             if retrieval is not None
-            else 0 if result is not None
-            and result.status == "disabled"
+            else 0 if disabled
             else None
         ),
         "embedding_api_attempts": (
             retrieval.embedding_api_attempts
             if retrieval is not None
-            else 0 if result is not None
-            and result.status == "disabled"
+            else 0 if disabled
+            else None
+        ),
+        "embedding_input_tokens": (
+            retrieval.embedding_input_tokens
+            if retrieval is not None
+            else 0 if disabled
+            else None
+        ),
+        "estimated_embedding_cost_usd": (
+            retrieval.estimated_embedding_cost_usd
+            if retrieval is not None
+            else 0.0 if disabled
             else None
         ),
         "embedding_latency_ms": (
@@ -86,5 +101,5 @@ def summarize_rag(
             result.error_code
             if result is not None
             else None
-        )
+        ),
     }

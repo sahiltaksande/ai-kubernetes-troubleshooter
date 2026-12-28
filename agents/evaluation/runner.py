@@ -2,6 +2,15 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError
 
+from agents.costing.evaluation_cost import (
+    extract_estimated_llm_cost,
+)
+
+from agents.costing.combined_cost import (
+    combine_costs,
+    extract_embedding_cost,
+)
+
 from agents.evaluation.schemas import (
     EvaluationCase,
     EvaluationCheck,
@@ -140,6 +149,8 @@ def extract_execution_metrics(
 
     embedding_requests = None
 
+    embedding_input_tokens = None
+
     if rag is not None:
 
         if not isinstance(rag, dict):
@@ -161,7 +172,41 @@ def extract_execution_metrics(
                 "Invalid embedding request count."
             )
 
+        embedding_input_tokens = rag.get(
+            "embedding_input_tokens"
+        )
+
+        if embedding_input_tokens is not None and (
+            type(embedding_input_tokens) is not int
+            or embedding_input_tokens < 0
+        ):
+
+            raise EvaluationRunnerError(
+                "Invalid embedding input token count."
+            )
+
     trace_id = result.get("trace_id")
+
+    try:
+
+        estimated_cost = extract_estimated_llm_cost(
+            metrics
+        )
+
+        embedding_cost = extract_embedding_cost(
+            metrics
+        )
+
+        investigation_cost = combine_costs(
+            estimated_cost,
+            embedding_cost,
+        )
+
+    except ValueError as error:
+
+        raise EvaluationRunnerError(
+            "Invalid investigation cost metrics."
+        ) from error
 
     try:
 
@@ -173,7 +218,13 @@ def extract_execution_metrics(
 
             embedding_requests=embedding_requests,
 
-            estimated_llm_cost_usd=None,
+            estimated_llm_cost_usd=estimated_cost,
+
+            embedding_input_tokens=embedding_input_tokens,
+
+            estimated_embedding_cost_usd=embedding_cost,
+
+            estimated_investigation_cost_usd=investigation_cost,
 
             trace_id=trace_id,
 

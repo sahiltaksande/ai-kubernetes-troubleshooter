@@ -3,6 +3,10 @@ import time
 
 from qdrant_client import models
 
+from rag.ingestion.cost_accounting import (
+    IndexingCostAccounting,
+)
+
 from rag.ingestion.document_loader import (
     load_knowledge_base,
 )
@@ -109,6 +113,8 @@ class RunbookIndexer:
                 "Explicit deletion approval is required."
             )
 
+        cost_accounting = IndexingCostAccounting()
+
         stats = {
             **plan.summary(),
             "embeddings_generated": 0,
@@ -159,6 +165,8 @@ class RunbookIndexer:
                         payload=item.payload,
                     )
                 )
+
+                cost_accounting.record(result)
 
                 stats["embeddings_generated"] += 1
 
@@ -286,6 +294,10 @@ class RunbookIndexer:
             / len(chunks)
             * 100,
             2,
+        )
+
+        stats["embedding_cost"] = (
+            cost_accounting.summary()
         )
 
         stats["status"] = "completed"

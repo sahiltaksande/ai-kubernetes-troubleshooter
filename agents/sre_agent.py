@@ -6,6 +6,8 @@ from google.genai import types
 from pydantic import ValidationError
 
 from agents.budget import InvestigationBudget, BudgetExceeded
+from agents.costing.usage import normalize_gemini_usage
+from agents.costing.investigation_cost import summarize_investigation_cost
 from agents.mcp_client import MCPClient
 from agents.prompts import SRE_SYSTEM_PROMPT
 from agents.providers.gemini import GeminiProvider
@@ -169,11 +171,16 @@ class SREAgent:
                 "Token usage metadata unavailable."
             )
 
+        normalized_usage = normalize_gemini_usage(
+            usage
+        )
+
         budget.record_usage(
             input_tokens=usage.prompt_token_count or 0,
             output_tokens=usage.candidates_token_count or 0,
             thinking_tokens=usage.thoughts_token_count or 0,
-            total_tokens=usage.total_token_count
+            total_tokens=usage.total_token_count,
+            usage_complete=normalized_usage is not None
         )
 
     @staticmethod
@@ -842,6 +849,11 @@ class SREAgent:
             ),
             "metrics": {
                 **budget.summary(),
+                "cost": summarize_investigation_cost(
+                    budget,
+                    provider="gemini",
+                    model=gemini_settings.model_id
+                ),
                 "rag": summarize_rag(rag_result),
                 "cited_runbook_references": (
                     len(report.get("runbook_references", []))

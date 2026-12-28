@@ -2,6 +2,10 @@ import asyncio
 
 from pydantic import ValidationError
 
+from agents.costing.judge_cost import (
+    estimate_judge_cost,
+)
+
 from agents.evaluation.schemas import (
     EvaluationCase,
 )
@@ -88,7 +92,7 @@ class SemanticJudge:
                 3,
             ),
 
-            estimated_cost_usd=None,
+            estimated_cost_usd=estimate_judge_cost(budget),
 
         )
 

@@ -70,6 +70,18 @@ class RetrievalMetrics(StrictModel):
 
     embedding_api_attempts: int = Field(ge=0)
 
+    embedding_input_tokens: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+    )
+
+    estimated_embedding_cost_usd: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+    )
+
     embedding_latency_ms: float = Field(ge=0)
 
     search_latency_ms: float = Field(ge=0)

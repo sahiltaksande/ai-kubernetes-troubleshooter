@@ -105,6 +105,7 @@ class TestRunbookIndexer(unittest.TestCase):
             dimensions=768,
             vector=tuple([1.0] + [0.0] * 767),
             attempts=1,
+            input_tokens=None,
             latency_ms=10.0,
         )
 

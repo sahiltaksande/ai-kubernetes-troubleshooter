@@ -21,6 +21,10 @@ from rag.providers.rate_limiter import (
     RequestRateLimiter,
 )
 
+from rag.providers.embedding_usage import (
+    extract_embedding_input_tokens,
+)
+
 
 class GeminiEmbeddingProvider(EmbeddingProvider):
 
@@ -225,7 +229,9 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
                     dimensions=self.settings.dimensions,
                     vector=vector,
                     input_characters=len(text),
-                    input_tokens=None,
+                    input_tokens=extract_embedding_input_tokens(
+                        response
+                    ),
                     latency_ms=round(
                         (
                             time.perf_counter()

@@ -5,6 +5,14 @@ from statistics import mean, median
 
 from agents.evaluation.runner import EvaluationRun
 
+from agents.costing.aggregation import (
+    summarize_evaluation_costs,
+)
+
+from agents.costing.comparison import (
+    compare_evaluation_costs,
+)
+
 
 class AggregationError(ValueError):
     pass
@@ -453,6 +461,8 @@ def aggregate_runs(runs: list[EvaluationRun]) -> dict:
             ),
         },
         "execution": summarize_execution(runs),
+
+        "cost": summarize_evaluation_costs(runs),
         "semantic": summarize_semantic(runs),
     }
 
@@ -604,4 +614,9 @@ def compare_variants(
         "baseline": baseline,
         "candidate": candidate,
         "comparisons": comparisons,
+
+        "cost_comparisons": compare_evaluation_costs(
+            baseline["cost"],
+            candidate["cost"],
+        ),
     }
