@@ -1,0 +1,88 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Architecture" id="0">
+    <mxGraphModel dx="3530" dy="1464" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="eks" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#172033;fontSize=14;dashed=1;verticalAlign=top;spacingTop=12;fontStyle=1;" value="Amazon EKS · Terraform-managed infrastructure" vertex="1">
+          <mxGeometry height="650" width="870" x="-30" y="115" as="geometry" />
+        </mxCell>
+        <mxCell id="user" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontColor=#172033;fontSize=14;" value="SRE / DevOps Engineer" vertex="1">
+          <mxGeometry height="55" width="250" x="350" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93b4df;fontColor=#172033;fontSize=14;" value="React dashboard&lt;br&gt;Incidents · Approval · AgentOps" vertex="1">
+          <mxGeometry height="65" width="250" x="350" y="165" as="geometry" />
+        </mxCell>
+        <mxCell id="work" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontColor=#172033;fontSize=14;" value="Microservices&lt;br&gt;Frontend · User · Product · Order&lt;br&gt;PostgreSQL" vertex="1">
+          <mxGeometry height="90" width="250" x="65" y="165" as="geometry" />
+        </mxCell>
+        <mxCell id="obs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#d6a76c;fontColor=#172033;fontSize=14;" value="Observability&lt;br&gt;Prometheus · Alertmanager&lt;br&gt;Grafana · Alloy · Loki" vertex="1">
+          <mxGeometry height="90" width="250" x="65" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="api" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#929bd7;fontColor=#172033;fontSize=14;" value="FastAPI · AI SRE Agent&lt;br&gt;Investigation · Diagnosis · Recommendations" vertex="1">
+          <mxGeometry height="90" width="340" x="350" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#8ab99b;fontColor=#172033;fontSize=14;" value="MCP&lt;br&gt;16 read-only tools" vertex="1">
+          <mxGeometry height="65" width="200" x="65" y="505" as="geometry" />
+        </mxCell>
+        <mxCell id="rag" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#8ab99b;fontColor=#172033;fontSize=14;" value="RAG · Qdrant&lt;br&gt;10 runbooks" vertex="1">
+          <mxGeometry height="65" width="170" x="300" y="505" as="geometry" />
+        </mxCell>
+        <mxCell id="db" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#8ab99b;fontColor=#172033;fontSize=14;" value="PostgreSQL&lt;br&gt;Incident records" vertex="1">
+          <mxGeometry height="65" width="185" x="505" y="505" as="geometry" />
+        </mxCell>
+        <mxCell id="fix" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#8ab99b;fontColor=#172033;fontSize=14;" value="Restricted remediation&lt;br&gt;Human approval · Recovery checks" vertex="1">
+          <mxGeometry height="65" width="340" x="350" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="gem" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#faf5ff;strokeColor=#b6a0d9;fontColor=#172033;fontSize=14;" value="Google Gemini&lt;br&gt;Reasoning &amp; embeddings" vertex="1">
+          <mxGeometry height="70" width="210" x="950" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="lang" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#faf5ff;strokeColor=#b6a0d9;fontColor=#172033;fontSize=14;" value="Langfuse&lt;br&gt;Agent telemetry" vertex="1">
+          <mxGeometry height="65" width="210" x="930" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;" target="ui" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="ui" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;startArrow=block;" target="api" value="API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="work" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;" target="obs" value="Metrics / logs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="obs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;" target="api" value="Alert webhook">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;startArrow=block;" target="mcp" value="Evidence">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;startArrow=block;" target="rag" value="Retrieval">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;startArrow=block;" target="db" value="Records">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;startArrow=block;" target="gem" value="LLM API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;" target="lang" value="Traces">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1035" y="410" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.8;entryX=1;entryY=0.5;" target="fix" value="Approved action">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="397" />
+              <mxPoint x="780" y="682.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="fix" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="work" value="Authorized test workload only">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
