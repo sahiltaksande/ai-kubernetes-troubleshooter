@@ -1,0 +1,283 @@
+AI-POWERED KUBERNETES SRE & AGENTOPS PLATFORM
+LOCAL DEMONSTRATION RUNBOOK — Windows Git Bash / Kind
+====================================================
+
+Scope: seven simulation manifests (six workload failure scenarios and one
+redaction/security test), covering nine configured alert rules. Image pull and
+readiness were demonstrated on Dec 30. Other scenarios below are procedures,
+not claims of successful execution. Readiness investigation initially failed
+at final report generation; later investigations were marked incomplete.
+
+1. START LOCAL ENVIRONMENT AND AUTHENTICATE MCP
+------------------------------------------------
+Start Docker Desktop, then open Git Bash:
+
+cd ~/OneDrive/Desktop/DevSecOps-Project/ai-sre-platform
+source .venv/Scripts/activate
+kubectl config use-context kind-kind
+kubectl get nodes
+MSYS_NO_PATHCONV=1 kubectl get --raw='/readyz'
+kubectl get pods -n devsecops
+kubectl get pods -n monitoring
+docker ps -a
+
+If existing database containers are stopped:
+  docker start ai-sre-postgres ai-sre-qdrant
+
+curl -s http://127.0.0.1:6333/collections/sre_runbooks_v1
+kubectl get sa -n ai-sre
+kubectl get role,rolebinding -n devsecops
+
+Renew temporary ServiceAccount tokens in existing local kubeconfigs.
+This is needed because backend/MCP run outside Kind; projected tokens inside
+Pods can rotate automatically. Do not print tokens or commit kubeconfigs.
+
+python - <<'PY'
+import subprocess
+from pathlib import Path
+import yaml
+for account, filename in [
+    ('sre-mcp-reader', '.local/mcp-kubeconfig.yaml'),
+    ('sre-remediation-executor', '.local/remediation-kubeconfig.yaml')
+]:
+    path = Path(filename)
+    config = yaml.safe_load(path.read_text())
+    assert len(config['users']) == 1
+    token = subprocess.check_output([
+        'kubectl', '--context', 'kind-kind', '-n', 'ai-sre',
+        'create', 'token', account, '--duration=3h'
+    ], text=True).strip()
+    config['users'][0]['user'] = {'token': token}
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    print(f'{account}: token renewed successfully')
+PY
+
+kubectl --kubeconfig=.local/mcp-kubeconfig.yaml auth can-i list pods -n devsecops
+kubectl --kubeconfig=.local/mcp-kubeconfig.yaml auth can-i patch deployments -n devsecops
+kubectl --kubeconfig=.local/remediation-kubeconfig.yaml auth can-i patch deployment/sre-test-imagepull -n devsecops
+kubectl --kubeconfig=.local/remediation-kubeconfig.yaml auth can-i patch deployment/user-service -n devsecops
+
+Expected: yes, no, yes, no. Stop if permissions differ.
+
+2. START MONITORING, BACKEND AND DASHBOARD
+------------------------------------------
+Keep each port forward in a separate terminal:
+Terminal 1:
+  kubectl --context kind-kind port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
+Terminal 2:
+  kubectl --context kind-kind port-forward -n monitoring svc/loki 3100:3100
+Terminal 3:
+  kubectl --context kind-kind port-forward -n monitoring svc/monitoring-kube-prometheus-alertmanager 9093:9093
+Optional Grafana terminal:
+  kubectl --context kind-kind port-forward -n monitoring svc/monitoring-grafana 3000:80
+
+Terminal 4 (backend; from repository root):
+  source .venv/Scripts/activate
+  export K8S_AUTH_MODE=local
+  export MCP_KUBECONFIG=.local/mcp-kubeconfig.yaml
+  export PROMETHEUS_URL=http://127.0.0.1:9090
+  export LOKI_URL=http://127.0.0.1:3100
+  export ALERTMANAGER_URL=http://127.0.0.1:9093
+  export SRE_REMEDIATION_ENABLED=false
+  python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+
+Binding to 0.0.0.0 lets the cluster webhook reach the host; use only a trusted
+lab network. Existing Alertmanager webhook configuration must target the host.
+
+Terminal 5 (from repository root):
+  cd dashboard
+  npm run dev
+
+Terminal 6 (testing; repository root, .venv active):
+  curl -s http://127.0.0.1:9090/-/ready; echo
+  curl -s http://127.0.0.1:3100/ready; echo
+  curl -s http://127.0.0.1:9093/-/ready; echo
+  curl -s http://127.0.0.1:8000/health; echo
+  kubectl get prometheusrules -n monitoring
+  ls kubernetes/incident-simulations/
+
+Dashboard: http://localhost:5174
+Copy incident token, paste into dashboard:
+  python -c 'from dotenv import dotenv_values; print(dotenv_values(".env")["SRE_WEBHOOK_TOKEN"], end="")' | clip.exe
+Copy approval token, paste into dashboard:
+  python -c 'from dotenv import dotenv_values; print(dotenv_values(".env")["SRE_APPROVAL_TOKEN"], end="")' | clip.exe
+Login. These are static application secrets, distinct from Kubernetes tokens.
+
+3. COMMON OBSERVATION WORKFLOW (EVERY SCENARIO)
+------------------------------------------------
+Inspect manifest before applying. Run one scenario at a time.
+  kubectl get pods -n devsecops -w
+Press Ctrl+C to stop watch.
+  kubectl get events -n devsecops --sort-by=.lastTimestamp
+  kubectl get deployments -n devsecops
+
+Prometheus: http://localhost:9090/alerts (Pending -> Firing)
+Alertmanager: http://localhost:9093
+Backend terminal: POST /webhooks/alertmanager -> HTTP 202
+Dashboard: Incidents -> latest incident -> refresh manually.
+Inspect root cause, evidence, runbook references, limitations and stop reason.
+AgentOps: token counts, requests, latency, estimated cost and completion.
+Langfuse: https://cloud.langfuse.com -> select project -> Traces -> trace ID.
+Inspect rag.retrieve, llm.investigation, mcp.tool, llm.report_generation.
+Wait for investigation before fixing; allow several minutes for alerts.
+Alert firing/resolved is separate from investigation completed/incomplete.
+Provider unavailable is not proof of a Kubernetes failure in the agent.
+
+4. DEMO A — IMAGE PULL FAILURE (demonstrated)
+--------------------------------------------
+  cat kubernetes/incident-simulations/image-pull-failure.yaml
+  kubectl apply -f kubernetes/incident-simulations/image-pull-failure.yaml
+  kubectl get pods -n devsecops -l app=sre-test-imagepull -w
+  kubectl describe pods -n devsecops -l app=sre-test-imagepull
+Expected: ErrImagePull / ImagePullBackOff, nonexistent image tag.
+Alerts: SREPodImagePullFailure (1m); SREDeploymentUnavailable (2m).
+Use common observation workflow. Confirm evidence before approval.
+
+Approved remediation (only designated test Deployment):
+Stop backend with Ctrl+C after investigation finishes. In same terminal:
+  export SRE_REMEDIATION_ENABLED=true
+  python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+Dashboard -> Remediation -> select latest firing image-pull incident.
+Action: Update Image; namespace: devsecops; deployment: sre-test-imagepull;
+container: nginx; new image: nginx:alpine.
+Rationale: replace nonexistent tag with valid image.
+Create Request -> Approve (operator name and reason) -> Execute -> Confirm.
+  kubectl rollout status deployment/sre-test-imagepull -n devsecops --timeout=180s
+  kubectl get pods -n devsecops -l app=sre-test-imagepull
+Wait for alert resolution, refresh, click Verify Recovery.
+Expected 9 checks: observed generation, preserved remediation generation,
+positive desired replicas, all ready, all available, all updated, old replicas
+removed, alert resolved, expected image deployed. Do not claim pass until seen.
+Stop backend, export SRE_REMEDIATION_ENABLED=false and restart as above.
+Keep healthy test deployment or delete only the simulation manifest if needed.
+Approval is shared-token based, not separate authenticated user roles.
+
+5. DEMO B — READINESS FAILURE (demonstrated)
+-------------------------------------------
+  cat kubernetes/incident-simulations/readiness-failure.yaml
+  kubectl apply -f kubernetes/incident-simulations/readiness-failure.yaml
+  kubectl get pods -n devsecops -l app=sre-test-readiness -w
+  kubectl describe pods -n devsecops -l app=sre-test-readiness
+Expected: Running 0/1, readiness HTTP 404 from /healthz on default nginx.
+Alerts: SREPodRunningNotReady and SREDeploymentUnavailable (2m each).
+Observe AI report before correction. Manual lab correction (Git Bash):
+  MSYS_NO_PATHCONV=1 kubectl patch deployment sre-test-readiness -n devsecops --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"}]'
+  kubectl rollout status deployment/sre-test-readiness -n devsecops --timeout=180s
+  kubectl get endpointslices -n devsecops -l kubernetes.io/service-name=sre-test-readiness
+Wait for resolved alert. Keep original failure YAML unchanged.
+  kubectl delete -f kubernetes/incident-simulations/readiness-failure.yaml
+
+6. DEMO C — OOMKILLED
+----------------------
+  cat kubernetes/incident-simulations/oom-failure.yaml
+  kubectl apply -f kubernetes/incident-simulations/oom-failure.yaml
+  kubectl get pods -n devsecops -w
+Identify the simulation Pod from output, then substitute its actual name:
+  kubectl describe pod <POD> -n devsecops
+  kubectl logs <POD> -n devsecops --previous
+  kubectl top pod <POD> -n devsecops
+Expected: termination reason OOMKilled, possibly restarts/CrashLoopBackOff.
+Alerts: SREContainerOOMKilled (30s); possibly frequent restarts, high memory,
+CrashLoopBackOff or deployment unavailable. Short-lived spikes may be missed.
+AI should inspect termination reason, memory limits and usage; do not assume
+memory leak from OOM alone. Manual lab cleanup after report:
+  kubectl delete -f kubernetes/incident-simulations/oom-failure.yaml
+Production correction requires evidence-based memory sizing or code fix.
+
+7. DEMO D — CRASHLOOPBACKOFF
+----------------------------
+  cat kubernetes/incident-simulations/crashloop-failure.yaml
+  kubectl apply -f kubernetes/incident-simulations/crashloop-failure.yaml
+  kubectl get pods -n devsecops -w
+  kubectl describe pod <POD> -n devsecops
+  kubectl logs <POD> -n devsecops --previous
+Expected: repeated crashes and increasing restart count. Inspect actual exit
+reason and logs rather than assuming a particular configuration error.
+Alerts: SREPodCrashLoopBackOff, possibly SREContainerFrequentRestarts and
+SREDeploymentUnavailable. AI should distinguish symptom from root cause.
+  kubectl delete -f kubernetes/incident-simulations/crashloop-failure.yaml
+
+8. DEMO E — CPU SATURATION
+--------------------------
+  cat kubernetes/incident-simulations/cpu-saturation.yaml
+  kubectl apply -f kubernetes/incident-simulations/cpu-saturation.yaml
+  kubectl get pods -n devsecops
+  kubectl top pods -n devsecops --containers
+Prometheus/Grafana query (CPU cores):
+  sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="devsecops",container!="",container!="POD"}[5m]))
+Expected alert: SREContainerHighCPU (2m if rule threshold is met).
+AI should inspect CPU usage, limits and throttling. High CPU alone does not
+prove a specific application defect. Wait for report, then clean up:
+  kubectl delete -f kubernetes/incident-simulations/cpu-saturation.yaml
+
+9. DEMO F — UNSCHEDULABLE POD
+-----------------------------
+  cat kubernetes/incident-simulations/scheduling-failure.yaml
+  kubectl apply -f kubernetes/incident-simulations/scheduling-failure.yaml
+  kubectl get pods -n devsecops -w
+  kubectl describe pod <POD> -n devsecops
+  kubectl get nodes
+Expected: Pending, FailedScheduling events. Determine exact cause from
+manifest and events (resource requests, selectors or other constraints).
+Alert: SREPodUnschedulable (2m); possibly deployment unavailable.
+AI should explain scheduler evidence, not invent capacity shortages.
+  kubectl delete -f kubernetes/incident-simulations/scheduling-failure.yaml
+
+10. DEMO G — REDACTION / SECURITY TEST
+--------------------------------------
+This is a security test, not a seventh distinct workload alert rule.
+  cat kubernetes/incident-simulations/redaction-test.yaml
+Inspect manifest first; use only fake credentials/test markers, never real secrets.
+  kubectl apply -f kubernetes/incident-simulations/redaction-test.yaml
+  kubectl get pods -n devsecops
+Inspect the simulation's actual resource names and behavior. If it triggers
+an incident, inspect its MCP evidence and report for masked sensitive values.
+If no alert fires, this manifest alone does not prove redaction; use the
+existing MCP redaction test workflow or test suite in the repository.
+Do not paste raw sensitive logs or credentials into Langfuse or screenshots.
+Redaction is best effort, not a guarantee against all secret formats.
+  kubectl delete -f kubernetes/incident-simulations/redaction-test.yaml
+
+11. NINE CONFIGURED ALERTS AND AGENTOPS
+--------------------------------------
+SREPodCrashLoopBackOff          1m
+SREPodImagePullFailure          1m
+SREContainerFrequentRestarts    1m
+SREDeploymentUnavailable        2m
+SREContainerHighCPU              2m
+SREContainerHighMemory           2m
+SREContainerOOMKilled           30s
+SREPodUnschedulable              2m
+SREPodRunningNotReady            2m
+Actual firing depends on PromQL conditions and evaluation intervals.
+Inspect rules: cat observability/alerting/prometheus-rules.yaml
+
+Budgets: 8 LLM requests (reserve one for final report), 12 MCP calls,
+20,000 estimated token budget, 180s timeout, 1024 output tokens per request,
+1 RAG embedding request, top-K 7, context 6000 characters.
+Compare each incident's evidence, root cause, limitations, requests, tokens,
+latency and estimated cost. Costs are estimates, not actual billing.
+If provider fails: inspect trace and backend logs. To retry, delete simulation,
+wait for resolved status, then reapply. No automatic failed-investigation retry.
+
+12. GRAFANA AND FINAL CLEANUP
+------------------------------
+Grafana: http://localhost:3000 (admin)
+  kubectl get secret monitoring-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d | clip.exe
+Explore -> Loki: {namespace="devsecops"}
+Explore -> Prometheus: ALERTS{namespace="devsecops",alertstate="firing",alertname=~"SRE.*"}
+Use namespace/pod compute dashboards for CPU and memory.
+
+Delete only simulation manifests you applied; wait for resolved alerts.
+  kubectl get pods -n devsecops
+  kubectl get deployments -n devsecops
+Ensure remediation disabled. Stop backend, dashboard and port forwards with
+Ctrl+C in their respective terminals. Do not delete actual microservices or
+persistent databases. Do not destroy Kind unless explicitly intended.
+
+Notes: <POD> is a placeholder; replace it with actual Pod name before running.
+The exact contents of OOM, crash, CPU, scheduling and redaction manifests were
+not inspected in this turn; commands use known filenames and require checking
+actual resources and conditions. Manual cleanup clears the simulated fault;
+it is not the platform's nine-check verified recovery. Direct patches are for
+this lab only; GitOps-managed production workloads should be corrected in Git.
