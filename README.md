@@ -17,7 +17,9 @@
 
 Monitoring systems tell engineers **what is failing**; identifying why it is failing and deciding how to recover still requires cross-checking events, logs, metrics and operational runbooks.
 
-This project extends a containerized microservices environment with an AI-assisted SRE workflow. It turns Prometheus alerts into structured investigations, collects live Kubernetes evidence through MCP, retrieves relevant knowledge through RAG, and uses Gemini to generate grounded diagnostic recommendations.
+This project extends my previous [End-to-End CI/CD & GitOps Pipeline on Amazon EKS](https://github.com/sahiltaksande/devsecops-platform), which automated microservices delivery using Jenkins, Docker, Amazon ECR, Terraform and Argo CD. While the first project focused on application delivery, this project addresses post-deployment reliability through centralized observability, AI-powered incident investigation and human-approved remediation.
+
+The platform reuses those microservices in a separate EKS lab environment. It turns Prometheus alerts into structured investigations, collects live Kubernetes evidence through MCP, retrieves relevant knowledge through RAG, and uses Gemini to generate grounded diagnostic recommendations.
 
 A React dashboard brings incidents, evidence, remediation approvals, recovery checks and agent performance into a single workspace. Tested locally on kind and deployed on Amazon EKS using Terraform.
 
